@@ -14,7 +14,7 @@ These were not specified, so the plan is written around them. Adjust the plan if
 | :--- | :--- |
 | Four consecutive weeks, no fixed calendar dates yet. | None; weeks are relative. |
 | The group has four people, each owning one track full-time for the four weeks. | If someone is unavailable for a week, their critical-path tasks are reassigned first and the [cut order](#cut-order) is applied to the rest. |
-| LangFuse is self-hosted as in §11.3. | Using LangFuse Cloud removes task W1-04 almost entirely. |
+| LangFuse Cloud (EU region, Hobby plan) is used, as decided in [ADR 0002](adr/0002-langfuse-deployment.md). | If the quota or the two-user limit gets in the way, upgrade to the Core plan (29 USD per month). |
 | A Gemini API key with enough quota for about 180 claims × 10 benchmark runs is available. | Reduce the ablation runs in week 4 (see W4-03). |
 
 ## Tracks
@@ -43,7 +43,7 @@ Tasks per owner per week, counting shared tasks for each owner:
 
 Counts hide task size, so read them with these notes:
 
-- A is busiest in week 1, but most of those tasks are small and sequential. C helps by taking the LangFuse stack and the models (W1-04, W1-06).
+- A is busiest in week 1, but most of those tasks are small and sequential. C helps by taking the LangFuse project and the models (W1-04, W1-06).
 - D has the fewest tasks in week 2 because W2-14 (corruption generator and the frozen 180-claim suite) is the largest single task of the week.
 - B has spare capacity in week 3 and is the first person to pull in when a critical-path task slips.
 
@@ -75,7 +75,7 @@ Decisions and access that block the first tasks. The three design decisions have
 | ID | Item |
 | :--- | :--- |
 | P-01 | Choose the two model tiers and pin exact model versions. [ADR 0001](adr/0001-llm-model-selection.md) |
-| P-02 | Decide LangFuse self-hosted (five containers) or LangFuse Cloud. [ADR 0002](adr/0002-langfuse-deployment.md) |
+| P-02 | Decide LangFuse self-hosted (five containers) or LangFuse Cloud. **Decided: LangFuse Cloud, EU region, Hobby plan with an upgrade to Core when needed.** [ADR 0002](adr/0002-langfuse-deployment.md) |
 | P-03 | Decide the PDF parsing libraries, given that PyMuPDF is AGPL. [ADR 0003](adr/0003-pdf-parsing-libraries.md) |
 | P-04 | Obtain the Gemini API key; create the Google OAuth client for `AUTH_MODE=prod`; optionally request a Semantic Scholar key. |
 | P-05 | Agree which person owns each of the four tracks and fill in the names in [Tracks](#tracks). |
@@ -89,8 +89,8 @@ Goal: a running stack with no intelligence in it yet.
 | :--- | :--- | :--- | :--- | :--- |
 | W1-01 | Repository scaffold: `backend/` and each MCP server as `uv` projects, `frontend/` with `pnpm`, `ruff`, `pytest`, `vitest`, `.env.example`. Replace the planned commands in `CONTRIBUTING.md` with the verified ones. Wire package versions to `VERSION`. | A | — | `uv run pytest` and `pnpm test` run (with zero tests) in a clean clone; commands are recorded in `README.md` and `AGENTS.md`. |
 | W1-02 | CI: lint, type-check and tests on every pull request; check that `CHANGELOG.md` changed. | D | W1-01 | A failing test blocks merge. |
-| W1-03 | Compose core: PostgreSQL 18 with `pgvector`, Neo4j, RabbitMQ, with health checks, the `internal` and `edge` networks and the init script for the `langfuse` database. | A | W1-01 | `docker compose up postgres neo4j rabbitmq` reports all healthy. |
-| W1-04 | LangFuse v4 stack (ClickHouse, Redis, MinIO, web, worker), checked against LangFuse's official compose file, with SDK and server versions pinned together ([ADR 0002](adr/0002-langfuse-deployment.md)). | C | W1-03 | The LangFuse UI opens; a test span sent with the Python SDK appears in it. |
+| W1-03 | Compose core: PostgreSQL 18 with `pgvector`, Neo4j, RabbitMQ, with health checks, and the `internal` and `edge` networks. | A | W1-01 | `docker compose up postgres neo4j rabbitmq` reports all healthy. |
+| W1-04 | LangFuse Cloud project in the EU region: create the organisation and one shared project, hand the keys to each member privately, add `LANGFUSE_HOST` and the two keys to `.env.example` (empty), pin the Python SDK, and complete the open checks in [ADR 0002](adr/0002-langfuse-deployment.md). | C | W1-01 | A test span sent with the Python SDK from inside a container appears in the cloud project; with the keys unset the same script exits cleanly without tracing. |
 | W1-05 | Alembic: async environment, bootstrap migration (extension, `adk_sessions` and `lightrag` schemas, LightRAG role, `uuidv7()` check), then all tables and indexes from §6. | A | W1-03 | `alembic upgrade head` and `downgrade base` both succeed on an empty database; autogenerate reports no drift. |
 | W1-06 | SQLAlchemy models with `UUIDv7TimestampMixin` and a repository layer. | C | W1-05 | Round-trip tests for each model pass against a real PostgreSQL. |
 | W1-07 | Shared contracts package: `ClaimVerificationVerdict`, `ExtractedClaimBatch`, MCP return types (`RawSegment`, `BibEntry`, `ChunkHit`, …), progress events. | C | W1-01 | Schemas import from backend and MCP servers; validator tests cover the grounding rule. |
@@ -207,7 +207,7 @@ If the project falls behind, drop work in this order. Each cut is recorded in th
 | LightRAG entity extraction is slow or expensive on full papers. | Medium | Ingest the benchmark corpus once and snapshot the volumes; cap the corpus at the benchmark papers. |
 | Labelling 180 claims takes longer than expected. | High | Started in week 1 (W1-15); all four people label a share and D tracks the count weekly. If short, reduce to 120 claims and say so. |
 | Model quota or cost limits the ablations. | Medium | Run order in W4-03 puts the most informative runs first; the claim cache is disabled only where an ablation needs it. |
-| The self-hosted LangFuse stack is unstable on a laptop. | Medium | Fall back to LangFuse Cloud (decision P-02 stays reversible, since only `LANGFUSE_HOST` changes). |
+| The LangFuse Cloud Hobby quota (50,000 units per month) runs out during the benchmark runs. | High | Count units per claim after the first real audit (W1-04, W3-02); check the usage page before each benchmark session; upgrade to the Core plan for the benchmark month. Export report traces when produced, since Hobby keeps data for 30 days. |
 | The judge's quotes fail verification often, causing retries and `UNGROUNDED` results. | Medium | Measure the retry rate from W2-10 onward; tune normalisation in `quote_verifier` before tuning prompts. |
 | Benchmark results are weak for one ablation. | Medium | Report them as measured. A negative result with an explanation is a valid finding. |
 

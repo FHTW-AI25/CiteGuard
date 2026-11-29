@@ -4,7 +4,7 @@ This file gives AI coding agents the context they need to work in this repositor
 
 ## Repository state
 
-This repository is **pre-implementation**. It contains documentation only: the Technical Design Document (`docs/TDD.md`, architecture baseline v1.2), the implementation plan, the evaluation protocol, the ADRs, the contributing guide and the versioning files. There is no source code, build, lint or test setup yet, so there are no verified commands. When you add the first build/test tooling (task W1-01), record the real commands here.
+This repository is **pre-implementation**. It contains documentation only: the Technical Design Document (`docs/TDD.md`, architecture baseline v1.3), the implementation plan, the evaluation protocol, the ADRs, the contributing guide and the versioning files. There is no source code, build, lint or test setup yet, so there are no verified commands. When you add the first build/test tooling (task W1-01), record the real commands here.
 
 `docs/TDD.md` is the source of truth for architecture, schemas, tool signatures, API routes and the compose file. Read the relevant section before implementing a component, and update the TDD when an implementation deliberately diverges from it.
 
@@ -12,7 +12,7 @@ This repository is **pre-implementation**. It contains documentation only: the T
 
 `CONTRIBUTING.md` holds the group's workflow rules. The ones that affect how changes are made here: branches are named after the task ID (`w2-04-chunk-search`), commit subjects are lower case and imperative with no trailing full stop, pull requests are titled `W2-04: …` and squash-merged, prompts live in version-controlled files rather than inline in code, database tests use real PostgreSQL 18 (not SQLite), and CI tests never call a live model or external API.
 
-`docs/adr/` holds architecture decision records. Check the status before relying on one: a **Proposed** ADR is a recommendation, and the TDD still shows the old choice until it is **Accepted**. As of baseline v1.2, ADRs 0001 (models), 0002 (LangFuse) and 0003 (PDF parsing, proposing to drop PyMuPDF) are all Proposed, so the model names and "Docling/PyMuPDF" in the TDD are not final.
+`docs/adr/` holds architecture decision records. Check the status before relying on one: a **Proposed** ADR is a recommendation, and the TDD still shows the old choice until it is **Accepted**. As of baseline v1.3, ADR 0002 (LangFuse Cloud, EU region, Hobby plan) is Accepted. ADRs 0001 (models) and 0003 (PDF parsing, proposing to drop PyMuPDF) are still Proposed, so the model names and "Docling/PyMuPDF" in the TDD are not final.
 
 ## Versioning and changelog
 
@@ -34,7 +34,7 @@ Non-goals: CiteGuard never mutates the thesis repository (it emits reviewable un
 - `mcp-servers/{latex-mcp,corpus-rag-mcp,academic-search-mcp}/`: three FastMCP servers over Streamable HTTP on ports 8001, 8002, 8003.
 - `frontend/`: Vite 6, React 19, strict TypeScript, Tailwind v4, shadcn/ui, managed with `pnpm`.
 - `benchmarks/`: synthetic corruption generator and ablation runner (`benchmarks/run_eval.py`).
-- `docker-compose.yml`: PostgreSQL 18 (`pgvector/pgvector:pg18`), Neo4j 5, RabbitMQ, LangFuse, the three MCP servers, `backend-api`, `adk-worker`, `frontend`.
+- `docker-compose.yml`: PostgreSQL 18 (`pgvector/pgvector:pg18`), Neo4j 5, RabbitMQ, the three MCP servers, `backend-api`, `adk-worker`, `frontend`.
 
 ## Architecture in brief
 
@@ -54,7 +54,7 @@ claim_extractor → cache_router ─ CACHE_HIT ───────────
 
 `claim_extractor` runs once per chapter; the graph from `cache_router` onward is one workflow instance per claim. Nodes with several incoming edges must be plain nodes, not `JoinNode` (which waits for all predecessors). The import is `google.adk.workflow` (singular).
 
-Library facts verified against the released packages (google-adk 2.15, lightrag-hku 1.5): LightRAG takes its PostgreSQL and Neo4j connections from `POSTGRES_*` and `NEO4J_URI` / `NEO4J_USERNAME` / `NEO4J_PASSWORD` environment variables and needs `embedding_func`, `llm_model_func` and `await rag.initialize_storages()`. The LangFuse server must be 4.59.0 or later to match Python SDK v5 (v2 has no OTLP endpoint, v3 only works with SDK v4); pin SDK and server together. Paper ingestion is a separate `ingest-worker` service that writes to PostgreSQL and Neo4j directly; `corpus-rag-mcp` is read-only.
+Library facts verified against the released packages (google-adk 2.15, lightrag-hku 1.5): LightRAG takes its PostgreSQL and Neo4j connections from `POSTGRES_*` and `NEO4J_URI` / `NEO4J_USERNAME` / `NEO4J_PASSWORD` environment variables and needs `embedding_func`, `llm_model_func` and `await rag.initialize_storages()`. LangFuse is not in the compose stack: traces go to LangFuse Cloud (`LANGFUSE_HOST`, default `https://cloud.langfuse.com`), and services must start without tracing when `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` are empty, so tests and CI need no account. The Hobby plan has a monthly quota of 50,000 units, so do not add spans or scores casually. Paper ingestion is a separate `ingest-worker` service that writes to PostgreSQL and Neo4j directly; `corpus-rag-mcp` is read-only.
 
 ## Design invariants
 

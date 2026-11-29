@@ -2,7 +2,7 @@
 
 | Metadata | Details |
 | :--- | :--- |
-| **Document Status** | Proposed — Architecture Baseline v1.2 (v1.1: corrections after checking against google-adk 2.15, lightrag-hku 1.5, langfuse 5.x and fastmcp 4.x; v1.2: LangFuse server raised to v4 to match SDK v5) |
+| **Document Status** | Proposed — Architecture Baseline v1.3 (v1.1: corrections after checking against google-adk 2.15, lightrag-hku 1.5, langfuse 5.x and fastmcp 4.x; v1.2: LangFuse server raised to v4 to match SDK v5; v1.3: LangFuse Cloud replaces the self-hosted stack, see ADR 0002) |
 | **Reference Standard** | Adapted from Google ADK Technical Design Document Reference Architecture |
 | **Primary Stack** | Google ADK 2.x, FastMCP (Streamable HTTP), FastAPI, PostgreSQL 18 (`pgvector`, native `uuidv7()`), SQLAlchemy 2.0 (Async), Alembic, RabbitMQ, Neo4j + LightRAG, Vite + React + Tailwind CSS + shadcn/ui, OpenTelemetry + LangFuse, Docker Compose |
 | **Core Objective** | Design, implement, evaluate, and benchmark a production-ready Multi-Agent System that audits Master's thesis drafts (`.tex` / `.md`) against cited literature for factual faithfulness, numeric drift, and citation accuracy. |
@@ -82,7 +82,7 @@ flowchart TB
 
     subgraph Obs["Observability Plane"]
         OTEL["OpenTelemetry Exporter"]
-        LF["LangFuse Server<br/>Traces | Tokens | Latency | Eval Scores"]
+        LF["LangFuse Cloud (EU)<br/>Traces | Tokens | Latency | Eval Scores"]
         OTEL --> LF
     end
 
@@ -604,6 +604,12 @@ GoogleADKInstrumentor().instrument()
 FastAPIInstrumentor.instrument_app(app)
 ```
 
+**Deployment.** Traces go to **LangFuse Cloud in the EU region** (`https://cloud.langfuse.com`), not to a self-hosted server ([ADR 0002](adr/0002-langfuse-deployment.md)). The services read `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`. The group shares one LangFuse project, and its keys live only in each member's `.env`.
+
+* **Tracing is optional at start-up.** The snippet above runs only when both keys are set. Without them the service logs a warning and starts with tracing disabled, so CI and offline work need no LangFuse account. With keys set, a failed `auth_check()` still stops the service, because a benchmark run without traces has no token or latency data.
+* **Trace content leaves the machine.** Spans carry thesis sentences, retrieved excerpts and model outputs. Unpublished drafts are audited with the keys unset unless their author agrees to cloud tracing.
+* **Quota.** The Hobby plan allows 50,000 units (traces, observations and scores) per month and keeps data for 30 days. Check the remaining quota before a benchmark session and export traces needed for the report when they are produced.
+
 **Tracked Span Attributes & LangFuse Scores:**
 * **Root Trace (`citeguard.audit_chapter`):** `user_id`, `session_id`, `project_id`, `audit_run_id`, `ablation_profile`.
 * **Agent & MCP Spans:** `llm.token_count.prompt`, `llm.token_count.completion`, `citeguard.cache_hit`, `citeguard.rrf_top_score`, `citeguard.lightrag_mode`, `citeguard.quote_retry_count`, `citeguard.constrained_schema`.
@@ -624,8 +630,6 @@ citeguard/
 │   │   ├── db/               # SQLAlchemy 2.0 async models (UUID v7), Alembic
 │   │   └── workers/          # RabbitMQ consumers: audit_worker, ingest_worker
 │   └── Dockerfile
-├── infra/
-│   └── postgres/init/        # 01-create-langfuse-db.sql (runs on first Postgres start)
 ├── mcp-servers/
 │   ├── latex-mcp/            # FastMCP :8001 (Streamable HTTP)
 │   ├── corpus-rag-mcp/       # FastMCP :8002 (pgvector + Neo4j/LightRAG)
@@ -682,35 +686,10 @@ EXPOSE 80
 
 ### 11.3 Reference `docker-compose.yml` (Development Defaults)
 
-This file is the development and demo stack. The `:-` fallbacks are development credentials, and the Neo4j, RabbitMQ management and LangFuse ports are published to the host for debugging. A production deployment must supply every secret explicitly and remove those `ports` entries.
+This file is the development and demo stack. The `:-` fallbacks are development credentials, and the Neo4j and RabbitMQ management ports are published to the host for debugging. A production deployment must supply every secret explicitly and remove those `ports` entries. LangFuse is not part of the stack: the services export traces to LangFuse Cloud (§10.2), and tracing stays off while the two keys are empty.
 
 ```yaml
 name: citeguard
-
-# Shared by langfuse (web) and langfuse-worker. LangFuse v4 needs PostgreSQL,
-# ClickHouse, Redis and S3-compatible storage. Keep these in sync with the
-# official LangFuse self-hosting docker-compose.yml when upgrading.
-x-langfuse-env: &langfuse-env
-  DATABASE_URL: postgresql://citeguard:${POSTGRES_PASSWORD:-citeguard_dev}@postgres:5432/langfuse
-  NEXTAUTH_URL: http://localhost:3001
-  NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-dev_nextauth_secret_change_me}
-  SALT: ${LANGFUSE_SALT:-dev_salt_change_me}
-  # 64 hex characters; generate with `openssl rand -hex 32`
-  ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
-  CLICKHOUSE_URL: http://clickhouse:8123
-  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
-  CLICKHOUSE_USER: clickhouse
-  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-citeguard_ch_dev}
-  CLICKHOUSE_CLUSTER_ENABLED: "false"
-  REDIS_HOST: redis
-  REDIS_PORT: "6379"
-  REDIS_AUTH: ${REDIS_PASSWORD:-citeguard_redis_dev}
-  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
-  LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
-  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minio}
-  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-citeguard_minio_dev}
-  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
-  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
 
 services:
   postgres:
@@ -721,8 +700,6 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-citeguard_dev}
     volumes:
       - pg_data:/var/lib/postgresql
-      # Creates the separate `langfuse` database on first start.
-      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U citeguard -d citeguard"]
       interval: 5s
@@ -764,60 +741,6 @@ services:
       timeout: 5s
       retries: 10
     networks: [internal]
-
-  clickhouse:
-    image: clickhouse/clickhouse-server:24.12
-    environment:
-      CLICKHOUSE_DB: default
-      CLICKHOUSE_USER: clickhouse
-      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-citeguard_ch_dev}
-    volumes:
-      - clickhouse_data:/var/lib/clickhouse
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://localhost:8123/ping || exit 1"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks: [internal]
-
-  redis:
-    image: redis:7-alpine
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-citeguard_redis_dev}"]
-    healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD:-citeguard_redis_dev} ping | grep -q PONG"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks: [internal]
-
-  minio:
-    image: minio/minio
-    entrypoint: sh
-    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" /data'
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-citeguard_minio_dev}
-    volumes:
-      - minio_data:/data
-    networks: [internal]
-
-  langfuse-worker:
-    image: langfuse/langfuse-worker:4   # pin an exact 4.x release >= 4.59.0
-    environment: *langfuse-env
-    depends_on: &langfuse-depends
-      postgres: { condition: service_healthy }
-      clickhouse: { condition: service_healthy }
-      redis: { condition: service_healthy }
-      minio: { condition: service_started }
-    networks: [internal]
-
-  langfuse:
-    image: langfuse/langfuse:4          # same version as langfuse-worker
-    ports:
-      - "3001:3000"
-    environment: *langfuse-env
-    depends_on: *langfuse-depends
-    networks: [internal, edge]
 
   latex-mcp:
     build: ./mcp-servers/latex-mcp
@@ -862,7 +785,7 @@ services:
       NEO4J_USERNAME: neo4j
       NEO4J_PASSWORD: ${NEO4J_PASSWORD:-citeguard_neo4j_dev}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY}
-      LANGFUSE_HOST: http://langfuse:3000
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
     volumes:
@@ -894,7 +817,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8000/api/v1/auth/google/callback}
-      LANGFUSE_HOST: http://langfuse:3000
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
     volumes:
@@ -919,7 +842,7 @@ services:
       CORPUS_MCP_TOKEN: ${CORPUS_MCP_TOKEN:-dev_corpus_token}
       ACADEMIC_MCP_TOKEN: ${ACADEMIC_MCP_TOKEN:-dev_academic_token}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY}
-      LANGFUSE_HOST: http://langfuse:3000
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
     depends_on:
@@ -943,8 +866,6 @@ volumes:
   pg_data:
   neo4j_data:
   rabbitmq_data:
-  clickhouse_data:
-  minio_data:
   thesis_storage:
   paper_storage:
 
@@ -955,7 +876,7 @@ networks:
     driver: bridge
 ```
 
-*(Note: The server version is dictated by the SDK. The OpenTelemetry (OTLP) ingestion endpoint does not exist in LangFuse v2, so a v2 server would receive no traces. LangFuse Python SDK v5, the current release, requires a self-hosted server of 4.59.0 or later; a v3 server only works with SDK v4. The stack therefore uses LangFuse v4, and the SDK and server versions must be pinned together. See [ADR 0002](adr/0002-langfuse-deployment.md). This is why the stack includes ClickHouse, Redis and MinIO. A lighter alternative for demos is LangFuse Cloud: drop those five services and point `LANGFUSE_HOST` at the cloud endpoint.)*
+*(Note: LangFuse is not in this file. Until baseline v1.2 the stack self-hosted LangFuse v4 with ClickHouse, Redis and MinIO; [ADR 0002](adr/0002-langfuse-deployment.md) replaced that with LangFuse Cloud. If the project returns to self-hosting, the server must be 4.59.0 or later to match Python SDK v5, and SDK and server are pinned together.)*
 
 ---
 
@@ -974,7 +895,7 @@ To deliver rigorous empirical results for your group project evaluation, `benchm
 | **Security Resilience** | Unsanitized PDF chunks | `evidence_sanitizer` + zero-tool `faithfulness_judge` | Attack Success Rate (ASR) on 20 seeded indirect prompt-injection PDFs |
 
 ### Implementation Milestones (4-Week Group Sprint Plan)
-1. **Week 1 — Foundation & Data Plane:** Docker Compose bring-up (PostgreSQL 18 + `pgvector`, Neo4j, RabbitMQ, LangFuse), Alembic UUID v7 migrations, pluggable Dev/Prod Auth, and `latex-mcp` + `academic-search-mcp`.
+1. **Week 1 — Foundation & Data Plane:** Docker Compose bring-up (PostgreSQL 18 + `pgvector`, Neo4j, RabbitMQ), LangFuse Cloud project, Alembic UUID v7 migrations, pluggable Dev/Prod Auth, and `latex-mcp` + `academic-search-mcp`.
 2. **Week 2 — Knowledge Graph & ADK Graph Core:** PDF ingestion worker (Docling/PyMuPDF -> `pgvector` + LightRAG/Neo4j), `corpus-rag-mcp`, ADK 2.x `Workflow` with all 4 agents, constrained decoding schemas, and `quote_verifier` loop.
 3. **Week 3 — Editorial Frontend & Live Observability:** Vite + Tailwind + shadcn/ui 3-pane Audit Workbench, SSE progress wiring from RabbitMQ, Neo4j lineage graph viewer, diff reviewer, and full `GoogleADKInstrumentor` LangFuse tracing.
 4. **Week 4 — Benchmarking, Security Testing & Polish:** Run the 180-claim synthetic corruption benchmark and 5-axis ablation matrix, capture LangFuse trace comparisons, verify `AUTH_MODE=prod` Google OAuth flow, and finalize the report.

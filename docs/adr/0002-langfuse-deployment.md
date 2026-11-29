@@ -2,20 +2,22 @@
 
 | | |
 | :--- | :--- |
-| **Status** | Proposed |
-| **Date** | 2026-11-27 |
-| **Deciders** | _the four group members, on acceptance_ |
+| **Status** | Accepted |
+| **Date** | 2026-11-29 (proposed 2026-11-27) |
+| **Deciders** | The project group |
 | **Plan item** | P-02 |
 
 ## Context
 
 Tracing to LangFuse is one of the four mandatory course requirements (TDD §1), and the evaluation protocol reads latency, token counts and scores from the traces. LangFuse can be self-hosted or used as a hosted service.
 
-Facts checked on 2026-11-27:
+Facts checked on 2026-11-27, and the plan limits and region endpoints again on 2026-11-29:
 
-- **Server and SDK versions are coupled.** LangFuse Python SDK v5, the current release, requires a self-hosted server of 4.59.0 or later. A v3 server works only with SDK v4. A v2 server has no OpenTelemetry endpoint at all (it was added in 3.22.0).
+- **Server and SDK versions are coupled when self-hosting.** LangFuse Python SDK v5, the current release, requires a self-hosted server of 4.59.0 or later. A v3 server works only with SDK v4. A v2 server has no OpenTelemetry endpoint at all (it was added in 3.22.0).
 - **Self-hosting needs five containers** besides PostgreSQL: the web application, a worker, ClickHouse, Redis and S3-compatible storage (MinIO).
-- **LangFuse Cloud's free Hobby plan** includes 50,000 units per month, 30 days of data access and **2 users**. The Core plan costs 29 USD per month, with 100,000 units, 90 days of data access and no user limit.
+- **LangFuse Cloud's free Hobby plan** includes 50,000 units per month, 30 days of data access and **2 users**, and needs no credit card. The **Core plan** costs 29 USD per month, with 100,000 units, 90 days of data access and no user limit; further usage costs 8 USD per 100,000 units.
+- **A unit** is one trace, one observation or one score.
+- **Regions.** The EU region is `https://cloud.langfuse.com` (AWS, Ireland) and the US region is `https://us.cloud.langfuse.com`. Accounts and projects cannot be moved between regions.
 
 Estimated usage: one audited claim produces roughly 20 observations (model calls, tool calls, workflow nodes) and 4 scores, so one 180-claim benchmark run is about 4,000 to 5,000 units. The evaluation protocol calls for up to 18 benchmark runs plus 120 injection runs, on top of four weeks of development traffic. That is well above 50,000 units in a month. This is an estimate made before any code exists and should be re-checked after the first real trace.
 
@@ -54,40 +56,51 @@ Other considerations:
 
 ## Decision
 
-Proposed:
+The group chose LangFuse Cloud. The proposal had recommended self-hosting (option A); the group preferred not to run and maintain five extra containers on every laptop.
 
-1. **Self-host LangFuse v4 (option A)** as the default for development and for all benchmark runs.
-2. **Pin the server image and the Python SDK together**, to exact versions, with the server at 4.59.0 or later. They are upgraded only as a pair.
-3. **Provision the LangFuse project and API keys from environment variables** at first start, so that every developer's stack has the same keys in `.env` and no one has to click through the UI. LangFuse supports this through its headless initialisation variables.
-4. **Keep the cloud as a fallback, not a parallel path.** The application only knows `LANGFUSE_HOST` and two keys. If a member's machine cannot run the stack, that member points those variables at a shared Core-plan project (option C). The benchmark is still run on a self-hosted instance so all reported numbers come from one setup.
-5. **Options B and D are rejected**: B for the user and quota limits, D for starting on a superseded version line.
-6. **Traces shown in the report are exported**, as screenshots or JSON, since links into a local instance do not work for readers.
+1. **Use LangFuse Cloud in the EU region**, `https://cloud.langfuse.com`. No LangFuse service is part of the compose stack.
+2. **Start on the Hobby plan (option B) and upgrade to Core (option C) when needed.** The upgrade is made when either of these happens:
+   - the month's usage is on course to exceed 50,000 units before the planned runs are finished, or
+   - more than two members need their own access to the LangFuse UI.
+3. **One shared LangFuse project for the group.** Its public and secret key are passed to each member privately and live only in `.env`. They are never committed.
+4. **The application only knows `LANGFUSE_HOST` and the two keys.** Moving to another region or to a self-hosted server later remains a configuration change.
+5. **Tracing is optional at start-up.** When the keys are not set, the services start without tracing. CI and offline work therefore need no LangFuse account.
+6. **The Python SDK is pinned to an exact version** in `uv.lock`. The cloud always runs the current server, so the server-side version coupling that applies to self-hosting does not arise.
+7. **Traces used in the report are exported** as JSON or screenshots when they are produced, because the Hobby plan keeps data for 30 days only.
+8. **Options A and D are not adopted.** A remains the fallback if the cloud becomes unsuitable (see the consequences on data); D is rejected for starting on a superseded version line.
 
 ## Consequences
 
-- The compose stack grows by five services. The TDD §11.3 file already contains them.
-- Whoever runs the benchmark needs a machine that can hold the full stack. This should be identified in week 1.
-- A LangFuse upgrade is a deliberate, paired change of image tag and SDK version, not something a routine dependency update may do.
-- Switching a single developer to the cloud is a three-variable change, so the decision is cheap to revisit.
+- The compose stack loses five services (LangFuse web and worker, ClickHouse, Redis, MinIO), two volumes and the `langfuse` database. Laptops need less memory, and task W1-04 shrinks to creating the cloud project and sending a test trace.
+- **Trace content leaves our machines.** Spans contain thesis sentences, retrieved paper excerpts and model outputs, and they are stored by LangFuse in the EU. The benchmark uses published papers and text written for the benchmark, so this is acceptable for the project. An unpublished thesis draft should be audited with tracing switched off, or only with its author's agreement.
+- **The quota is a real constraint.** The estimate above says the full evaluation does not fit into 50,000 units. An upgrade to Core for the month of the benchmark runs (29 USD) should be expected and budgeted, unless measurement after the first real traces shows a much lower unit count per claim.
+- **If the Hobby quota runs out mid-run**, traces for the rest of that run may be missing, and the evaluation protocol reads tokens and latency from traces. Check the usage page before each benchmark session, and do not start a run that the remaining quota cannot hold.
+- **Two seats for four people** while on Hobby. The group decides who holds them; the others see traces through exports or screen sharing until the upgrade.
+- **Thirty days of data access** on Hobby. Traces from week 1 are gone before the report is written, so anything worth keeping is exported when it is produced.
+- Tracing and development need an internet connection. The worker already needs one for the model API.
+- Trace links in the report work for readers who are given access to the project, which a self-hosted instance could not offer.
 
-## Before accepting
+## Still to check
 
-- [ ] Compare the service list and environment variables in TDD §11.3 with LangFuse's current official self-hosting compose file for v4. The TDD block was written from the v3 layout and has not been run.
-- [ ] Start the stack on the least powerful laptop in the group and note memory use with all services up.
-- [ ] Confirm the headless initialisation variable names in the current self-hosting documentation.
-- [ ] Re-check the Hobby and Core limits on the pricing page.
+These were open when the decision was taken and are part of task W1-04:
 
-## On acceptance
+- [ ] Confirm the environment variable the pinned Python SDK reads for the endpoint. LangFuse's pages name both `LANGFUSE_HOST` and `LANGFUSE_BASE_URL`.
+- [ ] Send a test trace from a script and from inside a container, and confirm it appears in the EU project.
+- [ ] After the first real audit, count the units for one claim and redo the usage estimate above.
+- [ ] Decide which two members hold the Hobby seats.
 
-- Set the status to Accepted and record the pinned server and SDK versions here.
-- Update TDD §11.3 with any differences found in the compose check, and add the initialisation variables.
-- Add the fallback instructions to the development setup in `CONTRIBUTING.md`.
-- Add a changelog entry.
+## Changes made on acceptance
+
+- TDD raised to baseline v1.3: the LangFuse services are removed from the compose file in §11.3, `LANGFUSE_HOST` defaults to the EU cloud endpoint, and §10.2 describes the deployment and the optional start-up check.
+- README, `AGENTS.md` and the implementation plan (assumptions, W1-03, W1-04, risks) updated to match.
+- Changelog entry added.
 
 ## Sources
 
+- [LangFuse pricing](https://langfuse.com/pricing)
+- [LangFuse Cloud data regions](https://langfuse.com/faq/all/cloud-data-regions)
+- [LangFuse security and compliance](https://langfuse.com/security)
 - [LangFuse versions and compatibility](https://langfuse.com/self-hosting/upgrade/versioning)
 - [LangFuse SDK overview](https://langfuse.com/docs/observability/sdk/overview)
 - [LangFuse OpenTelemetry integration](https://langfuse.com/integrations/native/opentelemetry)
 - [LangFuse docs change stating the 4.59.0 minimum for Python SDK v5](https://github.com/langfuse/langfuse-docs/pull/4068)
-- [LangFuse pricing](https://langfuse.com/pricing)
