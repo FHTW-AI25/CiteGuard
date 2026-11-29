@@ -727,7 +727,7 @@ EXPOSE 80
 
 ### 11.3 Reference `docker-compose.yml` (Development Defaults)
 
-This file is the development and demo stack. The `:-` fallbacks are development credentials, and the Neo4j and RabbitMQ management ports are published to the host for debugging. A production deployment must supply every secret explicitly and remove those `ports` entries. LangFuse is not part of the stack: the services export traces to LangFuse Cloud (§10.2), and tracing stays off while the two keys are empty. The models are not part of the stack either: `LITELLM_BASE_URL` and `LITELLM_API_KEY` have no default and must be set in `.env`.
+This file is the development and demo stack. The `:-` fallbacks are development credentials, and the PostgreSQL, Neo4j and RabbitMQ management ports are published on `127.0.0.1` only, for host-run migrations, tests and debugging. PostgreSQL uses host port 15432 (`POSTGRES_HOST_PORT`) so that it does not clash with a local PostgreSQL. A production deployment must supply every secret explicitly and remove those `ports` entries. The repository's `docker-compose.yml` grows towards this file: it starts with the three data services (task W1-03), and each later task adds its service. LangFuse is not part of the stack: the services export traces to LangFuse Cloud (§10.2), and tracing stays off while the two keys are empty. The models are not part of the stack either: `LITELLM_BASE_URL` and `LITELLM_API_KEY` have no default and must be set in `.env`.
 
 ```yaml
 name: citeguard
@@ -739,6 +739,8 @@ services:
       POSTGRES_DB: citeguard
       POSTGRES_USER: citeguard
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-citeguard_dev}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-15432}:5432"
     volumes:
       - pg_data:/var/lib/postgresql
     healthcheck:
@@ -756,31 +758,33 @@ services:
       NEO4J_server_memory_heap_initial__size: 512m
       NEO4J_server_memory_heap_max__size: 1G
     ports:
-      - "7474:7474"
-      - "7687:7687"
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
     volumes:
       - neo4j_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "cypher-shell -u neo4j -p ${NEO4J_PASSWORD:-citeguard_neo4j_dev} 'RETURN 1'"]
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p \"$${NEO4J_AUTH#neo4j/}\" 'RETURN 1'"]
       interval: 10s
-      timeout: 5s
+      timeout: 10s
       retries: 10
+      start_period: 30s
     networks: [internal]
 
   rabbitmq:
-    image: rabbitmq:4.0-management-alpine
+    image: rabbitmq:4.4-management-alpine
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-citeguard}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-citeguard_mq_dev}
     ports:
-      - "15672:15672"
+      - "127.0.0.1:15672:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
-      timeout: 5s
+      timeout: 10s
       retries: 10
+      start_period: 20s
     networks: [internal]
 
   latex-mcp:

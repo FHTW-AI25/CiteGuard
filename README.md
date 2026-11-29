@@ -254,21 +254,25 @@ The API reads its settings from environment variables only, not from `.env`; add
 
 ## Running it
 
-There is no application to run yet. The intended workflow, once the Week 1 milestone lands, is a single Docker Compose stack:
+The data services run today; the application services are added during week 1 and 2:
 
 ```bash
 cp .env.example .env        # set LITELLM_BASE_URL and LITELLM_API_KEY at minimum
-docker compose up --build
+docker compose up -d --wait # start the stack and wait until it is healthy
+docker compose down         # stop it; add --volumes to delete the data as well
 ```
 
-Planned local endpoints:
+Local endpoints. Every port is bound to `127.0.0.1`, so only this machine can reach it.
 
-| Service | URL |
-| :--- | :--- |
-| Frontend | http://localhost:5173 |
-| API | http://localhost:8000 |
-| RabbitMQ management | http://localhost:15672 |
-| Neo4j browser | http://localhost:7474 |
+| Service | Address | Available |
+| :--- | :--- | :--- |
+| PostgreSQL | `postgresql://citeguard:citeguard_dev@localhost:15432/citeguard` | yes |
+| Neo4j browser | http://localhost:7474 (user `neo4j`) | yes |
+| RabbitMQ management | http://localhost:15672 | yes |
+| API | http://localhost:8000 | from W1-08 |
+| Frontend | http://localhost:5173 | from W1-14 |
+
+The first start downloads the images and the Neo4j APOC plugin, which needs internet access and takes a few minutes. Later starts take under a minute.
 
 Environment variables, listed with comments in [`.env.example`](.env.example):
 
@@ -281,6 +285,7 @@ Environment variables, listed with comments in [`.env.example`](.env.example):
 | `CORS_ORIGINS` | Browser origins allowed to call the API, comma-separated (default `http://localhost:5173`) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Google login in `prod` mode |
 | `POSTGRES_PASSWORD`, `NEO4J_PASSWORD`, `RABBITMQ_USER`, `RABBITMQ_PASS` | Data services |
+| `POSTGRES_HOST_PORT` | The host port for PostgreSQL (optional; default 15432) |
 | `LATEX_MCP_TOKEN`, `CORPUS_MCP_TOKEN`, `ACADEMIC_MCP_TOKEN` | Service-to-service auth |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Trace export to LangFuse Cloud (optional; tracing is off when they are empty) |
 | `LANGFUSE_HOST` | LangFuse endpoint, by default the EU cloud `https://cloud.langfuse.com` |
