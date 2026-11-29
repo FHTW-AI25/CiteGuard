@@ -8,6 +8,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- Continuous integration on every pull request and push to `main`: Python lint, format check, strict type check with mypy and tests; frontend type check, tests and build; and a check that `CHANGELOG.md` changed, which the `skip-changelog` label overrides.
 - `docker-compose.yml` with the data services: PostgreSQL 18 with pgvector, Neo4j 5.26 with APOC and RabbitMQ 4.4, each with a health check, on the `internal` network. Ports are bound to `127.0.0.1`, and PostgreSQL is published on host port 15432 (`POSTGRES_HOST_PORT`). A CI workflow starts the stack and waits for it to be healthy whenever the file changes.
 - Repository scaffold: a uv workspace with the `backend` and three MCP server packages, a Vite, React and TypeScript frontend managed with pnpm, `ruff`, `pytest` and `vitest` with one smoke test each, `.env.example` and a root `.dockerignore`. Every package reads its version from `VERSION`.
 - Agent instructions (`AGENTS.md`) for AI coding tools, with `CLAUDE.md` importing it so that every harness reads the same file.
