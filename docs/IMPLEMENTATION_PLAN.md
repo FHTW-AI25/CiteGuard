@@ -15,7 +15,7 @@ These were not specified, so the plan is written around them. Adjust the plan if
 | Four consecutive weeks, no fixed calendar dates yet. | None; weeks are relative. |
 | The group has four people, each owning one track full-time for the four weeks. | If someone is unavailable for a week, their critical-path tasks are reassigned first and the [cut order](#cut-order) is applied to the rest. |
 | LangFuse Cloud (EU region, Hobby plan) is used, as decided in [ADR 0002](adr/0002-langfuse-deployment.md). | If the quota or the two-user limit gets in the way, upgrade to the Core plan (29 USD per month). |
-| A Gemini API key with enough quota for about 180 claims × 10 benchmark runs is available. | Reduce the ablation runs in week 4 (see W4-03). |
+| The group's LiteLLM server is reachable by all members and its keys have enough budget and rate limit for about 180 claims × 10 benchmark runs ([ADR 0001](adr/0001-llm-model-selection.md)). | Reduce the ablation runs in week 4 (see W4-03). If the server is unavailable, point `LITELLM_BASE_URL` at another OpenAI-compatible endpoint and do not mix results across endpoints. |
 
 ## Tracks
 
@@ -74,10 +74,10 @@ Decisions and access that block the first tasks. The three design decisions have
 
 | ID | Item |
 | :--- | :--- |
-| P-01 | Choose the two model tiers and pin exact model versions. [ADR 0001](adr/0001-llm-model-selection.md) |
+| P-01 | Choose the two model tiers and pin exact model versions. **Decided: `gpt-6-luna` (fast), `gpt-6.1-terra` (strong) and `bge-m3` embeddings (1024 dimensions), all through the group's LiteLLM server. The server's model mapping is frozen by W2-14.** [ADR 0001](adr/0001-llm-model-selection.md) |
 | P-02 | Decide LangFuse self-hosted (five containers) or LangFuse Cloud. **Decided: LangFuse Cloud, EU region, Hobby plan with an upgrade to Core when needed.** [ADR 0002](adr/0002-langfuse-deployment.md) |
 | P-03 | Decide the PDF parsing libraries, given that PyMuPDF is AGPL. **Decided: Docling for structure and pdfplumber for hidden-text detection; no PyMuPDF.** [ADR 0003](adr/0003-pdf-parsing-libraries.md) |
-| P-04 | Obtain the Gemini API key; create the Google OAuth client for `AUTH_MODE=prod`; optionally request a Semantic Scholar key. |
+| P-04 | Issue one LiteLLM server key per member and apply the server settings and checks listed in [ADR 0001](adr/0001-llm-model-selection.md); create the Google OAuth client for `AUTH_MODE=prod`; optionally request a Semantic Scholar key. |
 | P-05 | Agree which person owns each of the four tracks and fill in the names in [Tracks](#tracks). |
 | P-06 | Pick the sample thesis chapter and its bibliography used for development and demos (10 to 15 open-access papers). |
 
@@ -207,6 +207,7 @@ If the project falls behind, drop work in this order. Each cut is recorded in th
 | LightRAG entity extraction is slow or expensive on full papers. | Medium | Ingest the benchmark corpus once and snapshot the volumes; cap the corpus at the benchmark papers. |
 | Labelling 180 claims takes longer than expected. | High | Started in week 1 (W1-15); all four people label a share and D tracks the count weekly. If short, reduce to 120 claims and say so. |
 | Model quota or cost limits the ablations. | Medium | Run order in W4-03 puts the most informative runs first; the claim cache is disabled only where an ablation needs it. |
+| The LiteLLM server is down or its configuration changes during the benchmark runs. | Medium | Freeze the model mapping with the benchmark (W2-14); a second member can operate the server; the fallback is another OpenAI-compatible endpoint, with all compared runs repeated on it. |
 | The LangFuse Cloud Hobby quota (50,000 units per month) runs out during the benchmark runs. | High | Count units per claim after the first real audit (W1-04, W3-02); check the usage page before each benchmark session; upgrade to the Core plan for the benchmark month. Export report traces when produced, since Hobby keeps data for 30 days. |
 | The judge's quotes fail verification often, causing retries and `UNGROUNDED` results. | Medium | Measure the retry rate from W2-10 onward; tune normalisation in `quote_verifier` before tuning prompts. |
 | Benchmark results are weak for one ablation. | Medium | Report them as measured. A negative result with an explanation is a valid finding. |

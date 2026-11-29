@@ -6,7 +6,7 @@ An ADR records one decision between real alternatives: the situation, the option
 
 | # | Decision | Status | Plan item |
 | :--- | :--- | :--- | :--- |
-| [0001](0001-llm-model-selection.md) | Which language and embedding models to use | Proposed | P-01 |
+| [0001](0001-llm-model-selection.md) | Which language and embedding models to use: **`gpt-6-luna`, `gpt-6.1-terra` and `bge-m3`, all through the group's LiteLLM server** | Accepted | P-01 |
 | [0002](0002-langfuse-deployment.md) | Self-hosted LangFuse or LangFuse Cloud: **LangFuse Cloud, EU region** | Accepted | P-02 |
 | [0003](0003-pdf-parsing-libraries.md) | PDF parsing libraries and the PyMuPDF licence: **Docling and pdfplumber, no PyMuPDF** | Accepted | P-03 |
 

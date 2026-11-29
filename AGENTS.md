@@ -4,7 +4,7 @@ This file gives AI coding agents the context they need to work in this repositor
 
 ## Repository state
 
-This repository is **pre-implementation**. It contains documentation only: the Technical Design Document (`docs/TDD.md`, architecture baseline v1.4), the implementation plan, the evaluation protocol, the ADRs, the contributing guide and the versioning files. There is no source code, build, lint or test setup yet, so there are no verified commands. When you add the first build/test tooling (task W1-01), record the real commands here.
+This repository is **pre-implementation**. It contains documentation only: the Technical Design Document (`docs/TDD.md`, architecture baseline v1.5), the implementation plan, the evaluation protocol, the ADRs, the contributing guide and the versioning files. There is no source code, build, lint or test setup yet, so there are no verified commands. When you add the first build/test tooling (task W1-01), record the real commands here.
 
 `docs/TDD.md` is the source of truth for architecture, schemas, tool signatures, API routes and the compose file. Read the relevant section before implementing a component, and update the TDD when an implementation deliberately diverges from it.
 
@@ -12,7 +12,7 @@ This repository is **pre-implementation**. It contains documentation only: the T
 
 `CONTRIBUTING.md` holds the group's workflow rules. The ones that affect how changes are made here: branches are named after the task ID (`w2-04-chunk-search`), commit subjects are lower case and imperative with no trailing full stop, pull requests are titled `W2-04: …` and squash-merged, prompts live in version-controlled files rather than inline in code, database tests use real PostgreSQL 18 (not SQLite), and CI tests never call a live model or external API.
 
-`docs/adr/` holds architecture decision records. Check the status before relying on one: a **Proposed** ADR is a recommendation, and the TDD still shows the old choice until it is **Accepted**. As of baseline v1.4, ADR 0002 (LangFuse Cloud, EU region, Hobby plan) and ADR 0003 (Docling and pdfplumber) are Accepted. ADR 0001 (models) is still Proposed, so the model names in the TDD are not final.
+`docs/adr/` holds architecture decision records. Check the status before relying on one: a **Proposed** ADR is a recommendation, and the TDD still shows the old choice until it is **Accepted**. As of baseline v1.5 all three are Accepted: 0001 (OpenAI models and a local embedding model), 0002 (LangFuse Cloud, EU region, Hobby plan) and 0003 (Docling and pdfplumber). Each lists open checks under "Still to check" that belong to named tasks.
 
 ## Versioning and changelog
 
@@ -74,7 +74,15 @@ These are load-bearing for the security model and the benchmark ablations. Do no
 
 ## Models
 
-The TDD names `gemini-2.5-flash` for `claim_extractor` and `evidence_retriever` and `gemini-2.5-pro` for `faithfulness_judge` and `revision_patcher`. These are not final: ADR 0001 (Proposed) makes the model IDs configuration (`MODEL_FAST`, `MODEL_STRONG`, `MODEL_EMBEDDING`), so do not hard-code a model name. Embeddings are `vector(768)` with HNSW cosine indexes.
+Decided in ADR 0001. Never hard-code a model name; read the tier from configuration. The values are the names the group's LiteLLM server exposes.
+
+- `MODEL_FAST` (default `openai/gpt-6-luna`): `claim_extractor`, `evidence_retriever`, LightRAG extraction and query keywords.
+- `MODEL_STRONG` (default `openai/gpt-6.1-terra`): `faithfulness_judge`, `revision_patcher`.
+- `MODEL_EMBEDDING` (default `baai/bge-m3`): 1024 dimensions, dense output only.
+
+Every model call, including embeddings, goes to the LiteLLM server at `LITELLM_BASE_URL` with `LITELLM_API_KEY`. ADK reaches it through its `LiteLlm` wrapper (`google.adk.models.lite_llm`, needs `google-adk[extensions]`). There is no provider key in the project, no Gemini model and no `GOOGLE_API_KEY` (the `GOOGLE_CLIENT_*` variables are for Google login only). Do not add a library that loads a model inside a container, and do not add client-side response caching or model fallbacks: both would distort the evaluation.
+
+Embeddings are `vector(1024)` with HNSW cosine indexes.
 
 ## Frontend direction
 

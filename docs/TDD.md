@@ -2,7 +2,7 @@
 
 | Metadata | Details |
 | :--- | :--- |
-| **Document Status** | Proposed — Architecture Baseline v1.4 (v1.1: corrections after checking against google-adk 2.15, lightrag-hku 1.5, langfuse 5.x and fastmcp 4.x; v1.2: LangFuse server raised to v4 to match SDK v5; v1.3: LangFuse Cloud replaces the self-hosted stack, see ADR 0002; v1.4: Docling and pdfplumber replace Docling/PyMuPDF, see ADR 0003) |
+| **Document Status** | Proposed — Architecture Baseline v1.5 (v1.1: corrections after checking against google-adk 2.15, lightrag-hku 1.5, langfuse 5.x and fastmcp 4.x; v1.2: LangFuse server raised to v4 to match SDK v5; v1.3: LangFuse Cloud replaces the self-hosted stack, see ADR 0002; v1.4: Docling and pdfplumber replace Docling/PyMuPDF, see ADR 0003; v1.5: `gpt-6-luna`, `gpt-6.1-terra` and `bge-m3` embeddings (1024 dimensions), all through the group's LiteLLM server, replace Gemini, see ADR 0001) |
 | **Reference Standard** | Adapted from Google ADK Technical Design Document Reference Architecture |
 | **Primary Stack** | Google ADK 2.x, FastMCP (Streamable HTTP), FastAPI, PostgreSQL 18 (`pgvector`, native `uuidv7()`), SQLAlchemy 2.0 (Async), Alembic, RabbitMQ, Neo4j + LightRAG, Vite + React + Tailwind CSS + shadcn/ui, OpenTelemetry + LangFuse, Docker Compose |
 | **Core Objective** | Design, implement, evaluate, and benchmark a production-ready Multi-Agent System that audits Master's thesis drafts (`.tex` / `.md`) against cited literature for factual faithfulness, numeric drift, and citation accuracy. |
@@ -163,13 +163,13 @@ Notes on ADK graph semantics that this design relies on:
 
 | Agent / Node | Primitive | Model Tier | Allowed Tools (`tool_filter`) | Input / Output Contract |
 | :--- | :--- | :--- | :--- | :--- |
-| **`claim_extractor`** | `LlmAgent` | `gemini-2.5-flash` | `latex-mcp`: `parse_latex_section`, `resolve_bibtex_key` | In: Chapter file path + section filter. Out: `ExtractedClaimBatch` (structured JSON). |
+| **`claim_extractor`** | `LlmAgent` | Fast tier: `gpt-6-luna` | `latex-mcp`: `parse_latex_section`, `resolve_bibtex_key` | In: Chapter file path + section filter. Out: `ExtractedClaimBatch` (structured JSON). |
 | **`cache_router`** | `FunctionNode` | None (Deterministic) | Direct async SQLAlchemy lookup | Computes `claim_fingerprint = sha256(norm_claim \|\| cite_key \|\| doc_sha256)`. Emits `CACHE_HIT` or `CACHE_MISS`. |
-| **`evidence_retriever`** | `LlmAgent` | `gemini-2.5-flash` | `corpus-rag-mcp`: `search_paper_chunks`, `query_lightrag_graph`, `get_page_window`, `get_paper_index_status`; `academic-search-mcp`: `lookup_paper_by_identifier` | Retrieves both exact passage chunks (BM25 + dense RRF) and Neo4j graph provenance (cross-paper metric/contradiction links). |
+| **`evidence_retriever`** | `LlmAgent` | Fast tier: `gpt-6-luna` | `corpus-rag-mcp`: `search_paper_chunks`, `query_lightrag_graph`, `get_page_window`, `get_paper_index_status`; `academic-search-mcp`: `lookup_paper_by_identifier` | Retrieves both exact passage chunks (BM25 + dense RRF) and Neo4j graph provenance (cross-paper metric/contradiction links). |
 | **`evidence_sanitizer`** | `FunctionNode` | None (Deterministic) | Local sanitizer | Removes invisible Unicode, prompt-injection directives, and wraps each chunk in XML data tags (`<untrusted_evidence>`). |
-| **`faithfulness_judge`** | `LlmAgent` | `gemini-2.5-pro` | **Zero external/MCP tools.** Local constrained tool `record_audit_verdict` only. | Evaluates strict entailment against sanitized evidence. Enforces `ClaimVerificationVerdict` via constrained decoding. |
+| **`faithfulness_judge`** | `LlmAgent` | Strong tier: `gpt-6.1-terra` | **Zero external/MCP tools.** Local constrained tool `record_audit_verdict` only. | Evaluates strict entailment against sanitized evidence. Enforces `ClaimVerificationVerdict` via constrained decoding. |
 | **`quote_verifier`** | `FunctionNode` | None (Deterministic) | Normalized fuzzy/exact substring verifier | Confirms `exact_source_quote` exists verbatim in retrieved chunks. Routes `RETRY_JUDGE` (max 2) if hallucinated and `UNGROUNDED` once retries are exhausted, else `VERIFIED_OK` or `NEEDS_PATCH`. |
-| **`revision_patcher`** | `LlmAgent` | `gemini-2.5-pro` | `latex-mcp`: `generate_latex_diff`; `academic-search-mcp`: `search_candidate_citations` | Invoked only for `CONTRADICTED`, `PARTIALLY_SUPPORTED`, or `NOT_FOUND`. Produces minimal unified `.patch` diffs and alternative citation recommendations. |
+| **`revision_patcher`** | `LlmAgent` | Strong tier: `gpt-6.1-terra` | `latex-mcp`: `generate_latex_diff`; `academic-search-mcp`: `search_candidate_citations` | Invoked only for `CONTRADICTED`, `PARTIALLY_SUPPORTED`, or `NOT_FOUND`. Produces minimal unified `.patch` diffs and alternative citation recommendations. |
 
 ### 3.3 Constrained Decoding Schemas
 
@@ -274,8 +274,8 @@ rag = LightRAG(
     graph_storage="Neo4JStorage",
     doc_status_storage="PGDocStatusStorage",
     workspace=project_id,  # Strict tenant/project isolation per thesis
-    embedding_func=gemini_embedding_func,  # Required: EmbeddingFunc, 768 dimensions
-    llm_model_func=gemini_flash_complete,  # Required: used for entity/relation extraction
+    embedding_func=litellm_embedding_func,  # Required: EmbeddingFunc, 1024 dimensions (MODEL_EMBEDDING)
+    llm_model_func=fast_tier_complete,      # Required: entity/relation extraction (MODEL_FAST)
 )
 await rag.initialize_storages()  # Must be awaited before the first insert or query
 ```
@@ -376,7 +376,7 @@ erDiagram
         int page_number
         int chunk_index
         text content
-        vector embedding "vector(768) HNSW"
+        vector embedding "vector(1024) HNSW"
         tsvector content_tsv "GIN"
     }
 
@@ -431,7 +431,7 @@ erDiagram
         uuid user_id FK
         text memory_type "ADVISOR_RULE | SUPPRESSION | STYLE_PREF"
         text content
-        vector embedding "vector(768) HNSW"
+        vector embedding "vector(1024) HNSW"
         timestamptz created_at
     }
 ```
@@ -484,7 +484,9 @@ class UUIDv7TimestampMixin:
 * **Bootstrap Migration (`0001_init_extensions.py`):** Enables `CREATE EXTENSION IF NOT EXISTS vector;` and verifies PostgreSQL 18 `uuidv7()` availability.
 * **Index Definitions:** Creates `HNSW` cosine-similarity indexes (`vector_cosine_ops`) on `paper_chunks.embedding` and `author_memories.embedding`, a `GIN` index on the generated column `paper_chunks.content_tsv`, and a unique composite index on `verified_claim_cache(project_id, claim_fingerprint)`.
 * **Schema Separation:** Application tables live in the `public` schema, ADK `DatabaseSessionService` tables in `adk_sessions`, and LightRAG KV/vector tables in `lightrag`, preventing Alembic autogenerate drift. Neither library has a schema option, so separation is done through the connection `search_path`: `DatabaseSessionService(db_url, connect_args={"server_settings": {"search_path": "adk_sessions"}})` (extra keyword arguments are passed to `create_async_engine`), and LightRAG connects as a dedicated PostgreSQL role whose default path is set once with `ALTER ROLE citeguard_lightrag SET search_path = lightrag, public` (`public` stays on the path so the `vector` type resolves). The bootstrap migration creates both schemas and that role, and `alembic/env.py` sets `include_schemas=False` so autogenerate only inspects `public`.
-* **Embedding Model:** All `vector(768)` columns and LightRAG's `embedding_func` use the same model, `gemini-embedding-001` with `output_dimensionality=768`. Changing the model or dimension requires re-embedding the corpus and a migration, and counts as a breaking change.
+* **Model Access:** Every model call, for language models and embeddings alike, goes to the group's LiteLLM server through its OpenAI-compatible API ([ADR 0001](adr/0001-llm-model-selection.md)). The services read `LITELLM_BASE_URL` and `LITELLM_API_KEY`; no provider key and no model weights are part of the project. For the project's keys the server has response caching and model fallbacks switched off and maps each name to one pinned upstream version, because either feature would silently change latency, token and accuracy measurements. The mapping is frozen together with the benchmark and written into every results file.
+* **Embedding Model:** All `vector(1024)` columns and LightRAG's `embedding_func` use the same model, `MODEL_EMBEDDING` (default `baai/bge-m3`, 1,024 dimensions). Only its dense output is used; lexical matching stays with `tsvector`. Vectors are L2-normalised and compared by cosine distance. The model is multilingual and accepts up to 8,192 tokens, so chunk size is a retrieval-quality setting, not a model limit. Changing the model or dimension requires re-embedding the corpus and a migration, and counts as a breaking change.
+* **Language Models:** Agents never name a model. They read a tier from configuration: `MODEL_FAST` (default `openai/gpt-6-luna`) and `MODEL_STRONG` (default `openai/gpt-6.1-terra`), which are the names the LiteLLM server exposes. ADK reaches them through `LiteLlm` from `google.adk.models.lite_llm` (the `extensions` extra of `google-adk`), pointed at the server. LightRAG's completion function calls the same server.
 
 ### 6.4 Hybrid Agent Memory Architecture
 * **Short-Term Memory (Session & Turn State):**
@@ -671,7 +673,7 @@ EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
-The PDF parsers live in an optional dependency group, `[project.optional-dependencies] ingest`, in `backend/pyproject.toml`. Docling brings a deep-learning runtime and model files, so only the ingest worker's image installs it; the API and audit worker images stay small.
+The PDF parsers live in an optional dependency group, `[project.optional-dependencies] ingest`, in `backend/pyproject.toml`. Docling brings a deep-learning runtime and model files, so only the ingest worker's image installs it; the API and audit worker images stay small. No image contains a language or embedding model: all model calls go to the LiteLLM server (§6.3).
 
 **Frontend (`frontend/Dockerfile`):**
 
@@ -691,7 +693,7 @@ EXPOSE 80
 
 ### 11.3 Reference `docker-compose.yml` (Development Defaults)
 
-This file is the development and demo stack. The `:-` fallbacks are development credentials, and the Neo4j and RabbitMQ management ports are published to the host for debugging. A production deployment must supply every secret explicitly and remove those `ports` entries. LangFuse is not part of the stack: the services export traces to LangFuse Cloud (§10.2), and tracing stays off while the two keys are empty.
+This file is the development and demo stack. The `:-` fallbacks are development credentials, and the Neo4j and RabbitMQ management ports are published to the host for debugging. A production deployment must supply every secret explicitly and remove those `ports` entries. LangFuse is not part of the stack: the services export traces to LangFuse Cloud (§10.2), and tracing stays off while the two keys are empty. The models are not part of the stack either: `LITELLM_BASE_URL` and `LITELLM_API_KEY` have no default and must be set in `.env`.
 
 ```yaml
 name: citeguard
@@ -769,7 +771,10 @@ services:
       NEO4J_URI: bolt://neo4j:7687
       NEO4J_USERNAME: neo4j
       NEO4J_PASSWORD: ${NEO4J_PASSWORD:-citeguard_neo4j_dev}
-      GOOGLE_API_KEY: ${GOOGLE_API_KEY}
+      LITELLM_BASE_URL: ${LITELLM_BASE_URL}
+      LITELLM_API_KEY: ${LITELLM_API_KEY}
+      MODEL_FAST: ${MODEL_FAST:-openai/gpt-6-luna}
+      MODEL_EMBEDDING: ${MODEL_EMBEDDING:-baai/bge-m3}
     depends_on:
       postgres: { condition: service_healthy }
       neo4j: { condition: service_healthy }
@@ -792,7 +797,10 @@ services:
       NEO4J_URI: bolt://neo4j:7687
       NEO4J_USERNAME: neo4j
       NEO4J_PASSWORD: ${NEO4J_PASSWORD:-citeguard_neo4j_dev}
-      GOOGLE_API_KEY: ${GOOGLE_API_KEY}
+      LITELLM_BASE_URL: ${LITELLM_BASE_URL}
+      LITELLM_API_KEY: ${LITELLM_API_KEY}
+      MODEL_FAST: ${MODEL_FAST:-openai/gpt-6-luna}
+      MODEL_EMBEDDING: ${MODEL_EMBEDDING:-baai/bge-m3}
       LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
@@ -849,7 +857,11 @@ services:
       LATEX_MCP_TOKEN: ${LATEX_MCP_TOKEN:-dev_latex_token}
       CORPUS_MCP_TOKEN: ${CORPUS_MCP_TOKEN:-dev_corpus_token}
       ACADEMIC_MCP_TOKEN: ${ACADEMIC_MCP_TOKEN:-dev_academic_token}
-      GOOGLE_API_KEY: ${GOOGLE_API_KEY}
+      LITELLM_BASE_URL: ${LITELLM_BASE_URL}
+      LITELLM_API_KEY: ${LITELLM_API_KEY}
+      MODEL_FAST: ${MODEL_FAST:-openai/gpt-6-luna}
+      MODEL_STRONG: ${MODEL_STRONG:-openai/gpt-6.1-terra}
+      MODEL_EMBEDDING: ${MODEL_EMBEDDING:-baai/bge-m3}
       LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}

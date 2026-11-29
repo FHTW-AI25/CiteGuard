@@ -115,13 +115,13 @@ The pipeline is a Google ADK 2.x `Workflow` that mixes four LLM agents with dete
 
 | Component | Kind | Model | Tools | Role |
 | :--- | :--- | :--- | :--- | :--- |
-| `claim_extractor` | LLM agent | `gemini-2.5-flash` | `parse_latex_section`, `resolve_bibtex_key` | Turns a chapter into a structured batch of cited claims. |
+| `claim_extractor` | LLM agent | fast: `gpt-6-luna` | `parse_latex_section`, `resolve_bibtex_key` | Turns a chapter into a structured batch of cited claims. |
 | `cache_router` | Function | none | database lookup | Fingerprints the claim and routes to cache hit or miss. |
-| `evidence_retriever` | LLM agent | `gemini-2.5-flash` | `search_paper_chunks`, `query_lightrag_graph`, `get_page_window`, `get_paper_index_status`, `lookup_paper_by_identifier` | Finds the exact passages and any graph lineage or contradictions. |
+| `evidence_retriever` | LLM agent | fast: `gpt-6-luna` | `search_paper_chunks`, `query_lightrag_graph`, `get_page_window`, `get_paper_index_status`, `lookup_paper_by_identifier` | Finds the exact passages and any graph lineage or contradictions. |
 | `evidence_sanitizer` | Function | none | none | Strips hidden text and injection attempts, wraps evidence in `<untrusted_evidence>` tags. |
-| `faithfulness_judge` | LLM agent | `gemini-2.5-pro` | `record_audit_verdict` only | Decides entailment and emits a schema-constrained verdict. |
+| `faithfulness_judge` | LLM agent | strong: `gpt-6.1-terra` | `record_audit_verdict` only | Decides entailment and emits a schema-constrained verdict. |
 | `quote_verifier` | Function | none | none | Confirms the quoted evidence exists verbatim in the retrieved text. |
-| `revision_patcher` | LLM agent | `gemini-2.5-pro` | `generate_latex_diff`, `search_candidate_citations` | Writes a minimal diff and proposes better citations. |
+| `revision_patcher` | LLM agent | strong: `gpt-6.1-terra` | `generate_latex_diff`, `search_candidate_citations` | Writes a minimal diff and proposes better citations. |
 
 The judge's output is constrained to a Pydantic schema (`ClaimVerificationVerdict`) rather than prompt-instructed JSON. The schema rejects any verdict other than `NOT_FOUND` that lacks a source quote and an evidence reference. Full schema: [TDD §3.3](docs/TDD.md).
 
@@ -188,7 +188,9 @@ API requests, queue handoffs, agent steps and tool calls share one OpenTelemetry
 
 | Layer | Technology |
 | :--- | :--- |
-| Agents | Google ADK 2.x, Gemini 2.5 Flash and Pro |
+| Agents | Google ADK 2.x with `gpt-6-luna` and `gpt-6.1-terra` through its LiteLLM adapter |
+| Embeddings | `bge-m3`, 1024 dimensions |
+| Model access | The group's LiteLLM server, for language models and embeddings |
 | Tools | FastMCP over Streamable HTTP |
 | API | FastAPI, Pydantic v2, Server-Sent Events |
 | Messaging | RabbitMQ (`aio-pika` or FastStream) |
@@ -227,7 +229,7 @@ Only `docs/TDD.md` exists today.
 There is nothing to run yet. The intended workflow, once the Week 1 milestone lands, is a single Docker Compose stack:
 
 ```bash
-cp .env.example .env        # set GOOGLE_API_KEY at minimum
+cp .env.example .env        # set LITELLM_BASE_URL and LITELLM_API_KEY at minimum
 docker compose up --build
 ```
 
@@ -244,7 +246,8 @@ Planned environment variables:
 
 | Variable | Needed for |
 | :--- | :--- |
-| `GOOGLE_API_KEY` | Gemini models and embeddings (required) |
+| `LITELLM_BASE_URL`, `LITELLM_API_KEY` | The LiteLLM server that serves all models (required) |
+| `MODEL_FAST`, `MODEL_STRONG`, `MODEL_EMBEDDING` | Model identifiers per tier (optional; defaults are `openai/gpt-6-luna`, `openai/gpt-6.1-terra` and `baai/bge-m3`, as named on the server) |
 | `AUTH_MODE`, `ENVIRONMENT` | Selecting dev or prod authentication |
 | `JWT_SECRET_KEY` | Signing session tokens |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Google login in `prod` mode |
