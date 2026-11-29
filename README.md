@@ -266,7 +266,7 @@ Local endpoints. Every port is bound to `127.0.0.1`, so only this machine can re
 
 | Service | Address | Available |
 | :--- | :--- | :--- |
-| PostgreSQL | `postgresql://citeguard:citeguard_dev@localhost:15432/citeguard` | yes |
+| PostgreSQL | `127.0.0.1:15432` by default; override with `POSTGRES_HOST_PORT` | yes |
 | Neo4j browser | http://localhost:7474 (user `neo4j`) | yes |
 | RabbitMQ management | http://localhost:15672 | yes |
 | API | http://localhost:8000 | from W1-08 |
