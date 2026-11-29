@@ -4,7 +4,7 @@ This file gives AI coding agents the context they need to work in this repositor
 
 ## Repository state
 
-The repository holds the design documents and a **scaffold**: a uv workspace with four Python packages (`backend/` and three MCP servers), a Vite and React frontend, and their tooling. Each package contains only a placeholder and a smoke test. No feature is implemented yet, and there is no `docker-compose.yml`, no database migration and no CI yet.
+The repository holds the design documents and a **scaffold**: a uv workspace with four Python packages (`backend/` and three MCP servers), a Vite and React frontend, and their tooling. Each package contains only a placeholder and a smoke test. `docker-compose.yml` starts the data services (PostgreSQL 18 with pgvector, Neo4j 5.26 with APOC, RabbitMQ 4.4); the application services are added by later tasks. No feature is implemented yet, and there is no database migration and no CI yet.
 
 ## Commands
 
@@ -18,6 +18,9 @@ uv run ruff check                                   # lint (--fix for safe fixes
 uv run ruff format                                  # format
 uv add --package citeguard-backend <name>           # add a dependency to one project
 
+docker compose up -d --wait                         # data services, waits for health checks
+docker compose down                                 # stop (--volumes also deletes the data)
+
 cd frontend
 corepack pnpm install                               # install
 corepack pnpm test                                  # vitest, single run
@@ -29,6 +32,7 @@ corepack pnpm build                                 # production build
 - No manifest contains a version. Python packages read the root `VERSION` through hatchling (`dynamic = ["version"]`), and the frontend reads it in `vite.config.ts`. `tests/test_versions.py` checks this.
 - Images are built with the repository root as the build context (`context: .`, `dockerfile: backend/Dockerfile`), because the lock file and `VERSION` are at the root. The Dockerfile pattern is in TDD §11.2.
 - Mark a test that calls a real model or external API with `@pytest.mark.live`.
+- From the host, PostgreSQL is at `127.0.0.1:15432` (`POSTGRES_HOST_PORT`), not 5432. Inside the compose network it is `postgres:5432`. All published ports bind to `127.0.0.1`.
 - When a new environment variable is added, add it to `.env.example`, the compose file in TDD §11.3 and the README table.
 
 `docs/TDD.md` is the source of truth for architecture, schemas, tool signatures, API routes and the compose file. Read the relevant section before implementing a component, and update the TDD when an implementation deliberately diverges from it.

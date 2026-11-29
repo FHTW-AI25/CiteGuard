@@ -115,6 +115,9 @@ The Python projects (`backend/` and the three MCP servers) form one uv workspace
 | Type-check the frontend | `corepack pnpm typecheck` in `frontend/` |
 | Frontend development server | `corepack pnpm dev` in `frontend/` |
 | Build the frontend | `corepack pnpm build` in `frontend/` |
+| Start the data services | `docker compose up -d --wait` |
+| Stop them | `docker compose down` (add `--volumes` to delete the data) |
+| See their status and logs | `docker compose ps`, `docker compose logs <service>` |
 
 These commands were run on the scaffold in task W1-01. Notes:
 
@@ -124,7 +127,9 @@ These commands were run on the scaffold in task W1-01. Notes:
 - **Tests that need a live model or external API** are marked `@pytest.mark.live`.
 - **Environment variables.** Copy `.env.example` to `.env`. You need `LITELLM_BASE_URL` and your own `LITELLM_API_KEY` from the server's administrator.
 
-Not available yet, and added by later tasks: the Docker Compose stack (`docker compose up --build`, from W1-03) and database migrations (`uv run alembic upgrade head` in `backend/`, from W1-05).
+The compose stack contains the data services only (PostgreSQL, Neo4j, RabbitMQ). Each later task adds its own service to `docker-compose.yml`, following TDD §11.3. PostgreSQL is reachable from the host at `127.0.0.1:15432`; if that port is taken, set `POSTGRES_HOST_PORT` in `.env`.
+
+Not available yet, and added by a later task: database migrations (`uv run alembic upgrade head` in `backend/`, from W1-05).
 
 ## Code rules specific to this project
 
