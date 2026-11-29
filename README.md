@@ -227,7 +227,7 @@ citeguard/
 └── docker-compose.yml
 ```
 
-The scaffold exists: the Python workspace, the four Python packages and the frontend project are in place with their tooling, each containing only a placeholder. The subdirectories of `backend/app/`, `benchmarks/` and `docker-compose.yml` do not exist yet.
+The scaffold exists: the Python workspace, the four Python packages and the frontend project are in place with their tooling, each containing only a placeholder. `docker-compose.yml` starts the data services only. The subdirectories of `backend/app/` and `benchmarks/` do not exist yet.
 
 ## Development
 
@@ -251,21 +251,25 @@ corepack pnpm dev           # development server on http://localhost:5173
 
 ## Running it
 
-There is no application to run yet. The intended workflow, once the Week 1 milestone lands, is a single Docker Compose stack:
+The data services run today; the application services are added during week 1 and 2:
 
 ```bash
 cp .env.example .env        # set LITELLM_BASE_URL and LITELLM_API_KEY at minimum
-docker compose up --build
+docker compose up -d --wait # start the stack and wait until it is healthy
+docker compose down         # stop it; add --volumes to delete the data as well
 ```
 
-Planned local endpoints:
+Local endpoints. Every port is bound to `127.0.0.1`, so only this machine can reach it.
 
-| Service | URL |
-| :--- | :--- |
-| Frontend | http://localhost:5173 |
-| API | http://localhost:8000 |
-| RabbitMQ management | http://localhost:15672 |
-| Neo4j browser | http://localhost:7474 |
+| Service | Address | Available |
+| :--- | :--- | :--- |
+| PostgreSQL | `127.0.0.1:15432` by default; override with `POSTGRES_HOST_PORT` | yes |
+| Neo4j browser | http://localhost:7474 (user `neo4j`) | yes |
+| RabbitMQ management | http://localhost:15672 | yes |
+| API | http://localhost:8000 | from W1-08 |
+| Frontend | http://localhost:5173 | from W1-14 |
+
+The first start downloads the images and the Neo4j APOC plugin, which needs internet access and takes a few minutes. Later starts take under a minute.
 
 Environment variables, listed with comments in [`.env.example`](.env.example):
 
@@ -277,6 +281,7 @@ Environment variables, listed with comments in [`.env.example`](.env.example):
 | `JWT_SECRET_KEY` | Signing session tokens |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Google login in `prod` mode |
 | `POSTGRES_PASSWORD`, `NEO4J_PASSWORD`, `RABBITMQ_USER`, `RABBITMQ_PASS` | Data services |
+| `POSTGRES_HOST_PORT` | The host port for PostgreSQL (optional; default 15432) |
 | `LATEX_MCP_TOKEN`, `CORPUS_MCP_TOKEN`, `ACADEMIC_MCP_TOKEN` | Service-to-service auth |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Trace export to LangFuse Cloud (optional; tracing is off when they are empty) |
 | `LANGFUSE_HOST` | LangFuse endpoint, by default the EU cloud `https://cloud.langfuse.com` |
