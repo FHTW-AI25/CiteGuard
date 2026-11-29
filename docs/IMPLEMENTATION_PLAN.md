@@ -23,9 +23,9 @@ The group has four people, so there are four tracks with one owner each. The **O
 
 | Track | Owner | Scope |
 | :--- | :--- | :--- |
-| **A — Platform** | Cahya Wirawan | Compose stack, migrations, FastAPI, auth, RabbitMQ, PDF parsing and chunking, tracing, releases. |
-| **B — Retrieval and tools** | _name_ | The three MCP servers, the knowledge graph (LightRAG and Neo4j), hybrid search, the patch agent, the injection suite. |
-| **C — Agents** | _name_ | Shared schemas, the ADK workflow, agents and function nodes, both memory types, the ablation runner and benchmark runs. |
+| **A — Platform** | Cahya Wirawan (`cahya-wirawan`) | Compose stack, migrations, FastAPI, auth, RabbitMQ, PDF parsing and chunking, tracing, releases. |
+| **B — Retrieval and tools** | `nigorita` | The three MCP servers, the knowledge graph (LightRAG and Neo4j), hybrid search, the patch agent, the injection suite. |
+| **C — Agents** | `philippchn` | Shared schemas, the ADK workflow, agents and function nodes, both memory types, the ablation runner and benchmark runs. |
 | **D — Frontend** | _name_ | The React workbench, CI, and the benchmark dataset in weeks 1 and 2. |
 
 Evaluation is not a separate track. Its tasks are spread across the owners according to who knows the component: D builds the dataset while the frontend has little to integrate with, C writes the runner because C built the ablation switches, and B owns the injection suite because B owns what reads the PDFs.
