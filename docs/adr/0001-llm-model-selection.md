@@ -88,7 +88,7 @@ The proposal listed checks before accepting. The group decided without them, so 
 
 - [ ] Confirm the three model names on the server, and record which upstream provider and model version each maps to (P-04).
 - [ ] Apply the server settings in point 7 and issue one key per member (P-04).
-- [ ] Find out which LiteLLM client prefix addresses the server, and whether `LiteLlm` in ADK accepts the base URL and key as arguments or from environment variables (W1-01).
+- [x] Find out which LiteLLM client prefix addresses the server, and how `LiteLlm` in ADK takes the base URL and key (W1-01). Read from the source of google-adk 2.15.1, not yet tried against the server: the prefix is `litellm_proxy/`, placed before the name on the server (`litellm_proxy/openai/gpt-6-luna`). `LiteLlm(model, **kwargs)` passes extra arguments to LiteLLM, so `api_base` and `api_key` can be given explicitly. If they are not, ADK falls back to the environment variables `LITELLM_PROXY_API_BASE` and `LITELLM_PROXY_API_KEY`. The project passes its own `LITELLM_BASE_URL` and `LITELLM_API_KEY` explicitly.
 - [ ] One embedding call returns 1,024 dimensions, and the same text embedded twice returns the same vector (W2-02).
 - [ ] Fast tier: one function-calling round trip through ADK, `LiteLlm` and the server with an MCP tool (W2-07).
 - [ ] Strong tier: one response constrained to `ClaimVerificationVerdict` through the same path. Record whether strict mode is used and which field limits reach the model (W2-08).

@@ -6,7 +6,7 @@ CiteGuard follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.htm
 
 The current version is the single line in the [`VERSION`](../VERSION) file at the repository root. The whole repository (backend, MCP servers, frontend, benchmarks) is released together under that one version.
 
-When package manifests are added (`backend/pyproject.toml`, `frontend/package.json`, the MCP servers' `pyproject.toml` files), they must either read the version from `VERSION` or be updated by `scripts/bump-version.sh`. Extend the script when you add a manifest.
+No package manifest contains a version number. The Python packages (`backend/pyproject.toml` and the MCP servers' `pyproject.toml` files) declare a dynamic version that hatchling reads from `VERSION`, and the frontend reads `VERSION` in `vite.config.ts`. After a version bump, run `uv sync --all-packages` so the installed packages pick up the new number; `tests/test_versions.py` fails until then.
 
 Git tags are the version prefixed with `v`, for example `v0.2.0`.
 

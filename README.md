@@ -4,7 +4,7 @@
 
 CiteGuard reads a thesis chapter (`.tex` or `.md`), extracts every cited claim, and checks each one against the paper it cites. It reports claims the source does not support, numbers that drifted from the original, and citations that point at the wrong paper, then proposes a fix as a reviewable patch.
 
-> **Status: design phase.** This repository currently contains the Technical Design Document only. Nothing described below is implemented yet. See [docs/TDD.md](docs/TDD.md) for the full design and [Roadmap](#roadmap) for the build plan.
+> **Status: scaffold.** The design is complete and the repository scaffold exists (Python workspace, frontend project, tooling). No feature described below is implemented yet. See [docs/TDD.md](docs/TDD.md) for the full design and [Roadmap](#roadmap) for the build plan.
 
 ## Contents
 
@@ -17,7 +17,8 @@ CiteGuard reads a thesis chapter (`.tex` or `.md`), extracts every cited claim, 
 - [Security model](#security-model)
 - [Observability](#observability)
 - [Tech stack](#tech-stack)
-- [Planned repository layout](#planned-repository-layout)
+- [Repository layout](#repository-layout)
+- [Development](#development)
 - [Running it](#running-it)
 - [Evaluation](#evaluation)
 - [Roadmap](#roadmap)
@@ -202,10 +203,14 @@ API requests, queue handoffs, agent steps and tool calls share one OpenTelemetry
 | Observability | OpenTelemetry, OpenInference, LangFuse Cloud (EU region) |
 | Packaging | Docker Compose, `uv`, `pnpm` |
 
-## Planned repository layout
+## Repository layout
 
 ```text
 citeguard/
+├── pyproject.toml            # uv workspace root: shared tooling for all Python projects
+├── uv.lock
+├── VERSION
+├── .env.example
 ├── backend/                  # FastAPI API, ADK worker, Alembic migrations
 │   └── app/
 │       ├── api/              # REST, SSE, auth strategies
@@ -218,15 +223,34 @@ citeguard/
 │   └── academic-search-mcp/
 ├── frontend/                 # React audit workbench
 ├── benchmarks/               # Corruption generator and ablation runner
-├── docs/TDD.md               # Technical Design Document
+├── docs/                     # TDD, implementation plan, evaluation protocol, ADRs
 └── docker-compose.yml
 ```
 
-Only `docs/TDD.md` exists today.
+The scaffold exists: the Python workspace, the four Python packages and the frontend project are in place with their tooling, each containing only a placeholder. The subdirectories of `backend/app/`, `benchmarks/` and `docker-compose.yml` do not exist yet.
+
+## Development
+
+Prerequisites: Python 3.12, [`uv`](https://docs.astral.sh/uv/), Node 22 or later with `corepack`, and Docker with Compose.
+
+```bash
+uv sync --all-packages      # install all Python projects and tools into .venv
+uv run pytest               # run the Python tests
+uv run ruff check           # lint
+uv run ruff format          # format
+
+cd frontend
+corepack pnpm install       # install the frontend dependencies
+corepack pnpm test          # run the frontend tests
+corepack pnpm typecheck     # type-check
+corepack pnpm dev           # development server on http://localhost:5173
+```
+
+`corepack` runs the pnpm version pinned in `frontend/package.json`. After `corepack enable pnpm`, plain `pnpm` works too. More detail is in [CONTRIBUTING.md](CONTRIBUTING.md#development-setup).
 
 ## Running it
 
-There is nothing to run yet. The intended workflow, once the Week 1 milestone lands, is a single Docker Compose stack:
+There is no application to run yet. The intended workflow, once the Week 1 milestone lands, is a single Docker Compose stack:
 
 ```bash
 cp .env.example .env        # set LITELLM_BASE_URL and LITELLM_API_KEY at minimum
@@ -242,7 +266,7 @@ Planned local endpoints:
 | RabbitMQ management | http://localhost:15672 |
 | Neo4j browser | http://localhost:7474 |
 
-Planned environment variables:
+Environment variables, listed with comments in [`.env.example`](.env.example):
 
 | Variable | Needed for |
 | :--- | :--- |

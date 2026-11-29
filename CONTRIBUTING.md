@@ -96,22 +96,35 @@ Some changes affect everyone. Announce them in the group channel and get agreeme
 
 ## Development setup
 
-> The tooling below is created by task W1-01. Until that is merged these commands do not exist. Whoever completes W1-01 replaces this note with the verified commands.
+Prerequisites: Python 3.12, [`uv`](https://docs.astral.sh/uv/), Node 22 or later with `corepack`, and Docker with Compose.
 
-Planned prerequisites: Docker with Compose, Python 3.12, [`uv`](https://docs.astral.sh/uv/), Node 22 and `pnpm`.
-
-Planned commands:
+The Python projects (`backend/` and the three MCP servers) form one uv workspace with a single `uv.lock` and a single `.venv` at the repository root. Run the Python commands from the root.
 
 | Purpose | Command |
 | :--- | :--- |
-| Start the whole stack | `cp .env.example .env`, then `docker compose up --build` |
-| Install backend dependencies | `uv sync` in `backend/` or an MCP server directory |
-| Run backend tests | `uv run pytest` |
+| Install all Python projects and tools | `uv sync --all-packages` |
+| Run all Python tests | `uv run pytest` |
 | Run one test | `uv run pytest path/to/test_file.py::test_name` |
-| Lint and format Python | `uv run ruff check` and `uv run ruff format` |
-| Apply migrations | `uv run alembic upgrade head` in `backend/` |
-| Install frontend dependencies | `pnpm install` in `frontend/` |
-| Run frontend tests | `pnpm test` |
+| Run the tests of one project | `uv run pytest backend` |
+| Lint Python | `uv run ruff check` (add `--fix` to apply safe fixes) |
+| Format Python | `uv run ruff format` |
+| Add a dependency to one project | `uv add --package citeguard-backend <name>` |
+| Add a development tool for everyone | `uv add --dev <name>` |
+| Install frontend dependencies | `corepack pnpm install` in `frontend/` |
+| Run frontend tests | `corepack pnpm test` in `frontend/` |
+| Type-check the frontend | `corepack pnpm typecheck` in `frontend/` |
+| Frontend development server | `corepack pnpm dev` in `frontend/` |
+| Build the frontend | `corepack pnpm build` in `frontend/` |
+
+These commands were run on the scaffold in task W1-01. Notes:
+
+- **pnpm comes from corepack.** `corepack pnpm …` runs the pnpm version pinned in `frontend/package.json`, so everyone uses the same one. After `corepack enable pnpm` you can type plain `pnpm`.
+- **Commit both lock files.** `uv.lock` and `frontend/pnpm-lock.yaml` change whenever a dependency changes, and the images are built from them.
+- **Package names.** The workspace members are `citeguard-backend`, `latex-mcp`, `corpus-rag-mcp` and `academic-search-mcp`. Their top-level modules are `app`, `latex_mcp`, `corpus_rag_mcp` and `academic_search_mcp`.
+- **Tests that need a live model or external API** are marked `@pytest.mark.live`.
+- **Environment variables.** Copy `.env.example` to `.env`. You need `LITELLM_BASE_URL` and your own `LITELLM_API_KEY` from the server's administrator.
+
+Not available yet, and added by later tasks: the Docker Compose stack (`docker compose up --build`, from W1-03) and database migrations (`uv run alembic upgrade head` in `backend/`, from W1-05).
 
 ## Code rules specific to this project
 
