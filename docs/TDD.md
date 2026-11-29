@@ -2,7 +2,7 @@
 
 | Metadata | Details |
 | :--- | :--- |
-| **Document Status** | Proposed — Architecture Baseline v1.3 (v1.1: corrections after checking against google-adk 2.15, lightrag-hku 1.5, langfuse 5.x and fastmcp 4.x; v1.2: LangFuse server raised to v4 to match SDK v5; v1.3: LangFuse Cloud replaces the self-hosted stack, see ADR 0002) |
+| **Document Status** | Proposed — Architecture Baseline v1.4 (v1.1: corrections after checking against google-adk 2.15, lightrag-hku 1.5, langfuse 5.x and fastmcp 4.x; v1.2: LangFuse server raised to v4 to match SDK v5; v1.3: LangFuse Cloud replaces the self-hosted stack, see ADR 0002; v1.4: Docling and pdfplumber replace Docling/PyMuPDF, see ADR 0003) |
 | **Reference Standard** | Adapted from Google ADK Technical Design Document Reference Architecture |
 | **Primary Stack** | Google ADK 2.x, FastMCP (Streamable HTTP), FastAPI, PostgreSQL 18 (`pgvector`, native `uuidv7()`), SQLAlchemy 2.0 (Async), Alembic, RabbitMQ, Neo4j + LightRAG, Vite + React + Tailwind CSS + shadcn/ui, OpenTelemetry + LangFuse, Docker Compose |
 | **Core Objective** | Design, implement, evaluate, and benchmark a production-ready Multi-Agent System that audits Master's thesis drafts (`.tex` / `.md`) against cited literature for factual faithfulness, numeric drift, and citation accuracy. |
@@ -66,7 +66,7 @@ flowchart TB
     end
 
     subgraph Ingest["Ingestion Plane (Python Async Worker)"]
-        IW["PDF Ingest Worker<br/>(Docling/PyMuPDF + LightRAG insert)"]
+        IW["PDF Ingest Worker<br/>(Docling + pdfplumber, LightRAG insert)"]
     end
 
     subgraph MCP["Scoped MCP Servers (FastMCP over Streamable HTTP)"]
@@ -524,7 +524,7 @@ Using `aio-pika` (or `FastStream` with RabbitMQ broker), messaging follows an ex
 | Exchange / Queue | Type | Routing Key | Purpose & Durability |
 | :--- | :--- | :--- | :--- |
 | `citeguard.commands` | `direct` (durable) | `audit.chapter.requested` | Routes to `q.audit.chapter` (prefetch=2, manual `ack`, dead-lettered to `citeguard.dlx` after 3 retries). |
-| `citeguard.commands` | `direct` (durable) | `ingest.paper.requested` | Routes to `q.ingest.paper` (prefetch=4), consumed by the dedicated `ingest-worker` service, which parses the PDF via Docling/PyMuPDF and writes `paper_chunks` (`pgvector`) and LightRAG/Neo4j directly. `corpus-rag-mcp` is read-only and exposes no ingestion tool. |
+| `citeguard.commands` | `direct` (durable) | `ingest.paper.requested` | Routes to `q.ingest.paper` (prefetch=4), consumed by the dedicated `ingest-worker` service, which parses the PDF with Docling, removes hidden text found by the pdfplumber visibility check, and writes `paper_chunks` (`pgvector`) and LightRAG/Neo4j directly. `corpus-rag-mcp` is read-only and exposes no ingestion tool. |
 | `citeguard.events` | `topic` (durable) | `audit.{run_id}.progress` | Fan-out progress updates (`CLAIM_EXTRACTED`, `CACHE_HIT`, `VERDICT_READY`, `PATCH_READY`, `RUN_COMPLETED`) consumed by FastAPI SSE endpoints. |
 | `citeguard.dlx` | `direct` (durable) | `dlq` | Both command queues are declared as **quorum queues** with `x-delivery-limit: 3` and `x-dead-letter-exchange: citeguard.dlx`, which is what enforces "3 retries" (classic queues do not count redeliveries). Captures poison messages in `q.citeguard.dlq` and marks the corresponding `audit_runs` row `FAILED` with error diagnostics. |
 
@@ -581,7 +581,7 @@ Rather than a generic dark-neon developer dashboard, CiteGuard adopts an **Edito
 
 ### 10.1 Defense-in-Depth Against Indirect Prompt Injection
 Academic PDFs and external web abstracts are untrusted inputs. CiteGuard enforces four layered controls:
-1. **Sanitization Gate (`evidence_sanitizer`):** Strips zero-width Unicode characters, hidden PDF text layers (zero font size or background-matched RGB during Docling/PyMuPDF extraction), and flags instruction-like strings before wrapping text in explicit `<untrusted_evidence>` delimiters.
+1. **Sanitization Gate (`evidence_sanitizer`):** Strips zero-width Unicode characters and flags instruction-like strings before wrapping text in explicit `<untrusted_evidence>` delimiters. Hidden PDF text is removed earlier, at ingestion: Docling extracts the text, reading order, page numbers and tables, and a separate visibility check built on pdfplumber finds characters a reader cannot see (font size below a threshold, fill colour matching the background, position outside the visible page). Those regions are dropped before chunking, so hidden text never reaches `paper_chunks`. The visibility check is one module with configurable thresholds and its own ablation switch (part of the `unsanitized` profile). PyMuPDF is not used, because its AGPL licence conflicts with this repository's MIT licence ([ADR 0003](adr/0003-pdf-parsing-libraries.md)).
 2. **Zero-Tool Judge Isolation:** `faithfulness_judge` has no access to MCP file, RAG, or web tools—neutralizing data-exfiltration or tool-hijack payloads hidden in papers.
 3. **Deterministic Quote Grounding (`quote_verifier`):** Every non-`NOT_FOUND` verdict must contain a verbatim substring verified programmatically against retrieved evidence chunks.
 4. **Container & Network Hardening:** All services run as non-root UIDs; `latex-mcp` mounts thesis directories read-only; MCP servers listen only on the internal Docker bridge network and validate the `Authorization: Bearer` service token.
@@ -652,8 +652,11 @@ FROM python:3.12-slim AS builder
 WORKDIR /app
 RUN pip install --no-cache-dir uv
 COPY pyproject.toml uv.lock ./
+# Empty for the API and the audit worker. The ingest worker is built with
+# UV_EXTRAS="--extra ingest", which adds Docling and pdfplumber (ADR 0003).
+ARG UV_EXTRAS=""
 # Dependencies only; the application source is copied in the runtime stage.
-RUN uv sync --frozen --no-dev --no-install-project
+RUN uv sync --frozen --no-dev --no-install-project ${UV_EXTRAS}
 
 FROM python:3.12-slim AS runtime
 RUN groupadd --gid 10001 app && useradd --uid 10001 --gid app --create-home app
@@ -667,6 +670,8 @@ USER app
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
+
+The PDF parsers live in an optional dependency group, `[project.optional-dependencies] ingest`, in `backend/pyproject.toml`. Docling brings a deep-learning runtime and model files, so only the ingest worker's image installs it; the API and audit worker images stay small.
 
 **Frontend (`frontend/Dockerfile`):**
 
@@ -771,7 +776,10 @@ services:
     networks: [internal]
 
   ingest-worker:
-    build: ./backend
+    build:
+      context: ./backend
+      args:
+        UV_EXTRAS: "--extra ingest"   # Docling and pdfplumber, this image only
     command: ["python", "-m", "app.workers.ingest_worker"]
     environment:
       DATABASE_URL: postgresql+asyncpg://citeguard:${POSTGRES_PASSWORD:-citeguard_dev}@postgres:5432/citeguard
@@ -896,6 +904,6 @@ To deliver rigorous empirical results for your group project evaluation, `benchm
 
 ### Implementation Milestones (4-Week Group Sprint Plan)
 1. **Week 1 — Foundation & Data Plane:** Docker Compose bring-up (PostgreSQL 18 + `pgvector`, Neo4j, RabbitMQ), LangFuse Cloud project, Alembic UUID v7 migrations, pluggable Dev/Prod Auth, and `latex-mcp` + `academic-search-mcp`.
-2. **Week 2 — Knowledge Graph & ADK Graph Core:** PDF ingestion worker (Docling/PyMuPDF -> `pgvector` + LightRAG/Neo4j), `corpus-rag-mcp`, ADK 2.x `Workflow` with all 4 agents, constrained decoding schemas, and `quote_verifier` loop.
+2. **Week 2 — Knowledge Graph & ADK Graph Core:** PDF ingestion worker (Docling + pdfplumber -> `pgvector` + LightRAG/Neo4j), `corpus-rag-mcp`, ADK 2.x `Workflow` with all 4 agents, constrained decoding schemas, and `quote_verifier` loop.
 3. **Week 3 — Editorial Frontend & Live Observability:** Vite + Tailwind + shadcn/ui 3-pane Audit Workbench, SSE progress wiring from RabbitMQ, Neo4j lineage graph viewer, diff reviewer, and full `GoogleADKInstrumentor` LangFuse tracing.
 4. **Week 4 — Benchmarking, Security Testing & Polish:** Run the 180-claim synthetic corruption benchmark and 5-axis ablation matrix, capture LangFuse trace comparisons, verify `AUTH_MODE=prod` Google OAuth flow, and finalize the report.

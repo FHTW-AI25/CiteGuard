@@ -8,7 +8,7 @@ An ADR records one decision between real alternatives: the situation, the option
 | :--- | :--- | :--- | :--- |
 | [0001](0001-llm-model-selection.md) | Which language and embedding models to use | Proposed | P-01 |
 | [0002](0002-langfuse-deployment.md) | Self-hosted LangFuse or LangFuse Cloud: **LangFuse Cloud, EU region** | Accepted | P-02 |
-| [0003](0003-pdf-parsing-libraries.md) | PDF parsing libraries and the PyMuPDF licence | Proposed | P-03 |
+| [0003](0003-pdf-parsing-libraries.md) | PDF parsing libraries and the PyMuPDF licence: **Docling and pdfplumber, no PyMuPDF** | Accepted | P-03 |
 
 The other pre-week items in the [implementation plan](../IMPLEMENTATION_PLAN.md#before-week-1) are not architecture decisions and have no ADR: P-04 (obtaining keys), P-05 (track owners, recorded in the plan) and P-06 (the development chapter, recorded in the evaluation protocol when chosen).
 

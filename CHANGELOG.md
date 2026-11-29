@@ -17,6 +17,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 
+- **Docling and pdfplumber are the PDF parsing libraries; PyMuPDF is dropped** because of its AGPL licence (ADR 0003 accepted, TDD baseline v1.4). Hidden PDF text is removed at ingestion by a pdfplumber-based visibility check, and the ingest worker gets its own image variant with an `ingest` dependency extra.
 - **LangFuse Cloud replaces the self-hosted LangFuse stack** (ADR 0002 accepted, TDD baseline v1.3). The compose file no longer contains LangFuse, ClickHouse, Redis or MinIO, `LANGFUSE_HOST` defaults to the EU cloud endpoint, and services start without tracing when the LangFuse keys are empty. The variables `LANGFUSE_ENCRYPTION_KEY`, `CLICKHOUSE_PASSWORD`, `REDIS_PASSWORD` and `MINIO_ROOT_PASSWORD` are no longer used.
 - Technical Design Document revised to architecture baseline v1.2:
   - Paper ingestion is a dedicated `ingest-worker` service with a shared `paper_storage` volume. The earlier compose file had no consumer for the ingestion queue.

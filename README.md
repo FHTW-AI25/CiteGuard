@@ -195,7 +195,7 @@ API requests, queue handoffs, agent steps and tool calls share one OpenTelemetry
 | Relational and vector store | PostgreSQL 18 with `pgvector` (HNSW), `tsvector` (GIN), native `uuidv7()` |
 | ORM and migrations | SQLAlchemy 2.0 async, Alembic |
 | Knowledge graph | Neo4j 5, LightRAG |
-| PDF parsing | Docling, PyMuPDF |
+| PDF parsing | Docling (structure and tables), pdfplumber (hidden-text detection) |
 | Frontend | Vite 6, React 19, TypeScript, Tailwind CSS v4, shadcn/ui, CodeMirror, TanStack Query |
 | Observability | OpenTelemetry, OpenInference, LangFuse Cloud (EU region) |
 | Packaging | Docker Compose, `uv`, `pnpm` |

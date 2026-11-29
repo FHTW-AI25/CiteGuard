@@ -2,9 +2,9 @@
 
 | | |
 | :--- | :--- |
-| **Status** | Proposed |
-| **Date** | 2026-11-27 |
-| **Deciders** | _the four group members, on acceptance_ |
+| **Status** | Accepted |
+| **Date** | 2026-11-29 (proposed 2026-11-27) |
+| **Deciders** | The project group |
 | **Plan item** | P-03 |
 
 ## Context
@@ -25,7 +25,7 @@ Licences:
 
 This repository is MIT-licensed. CiteGuard is a network service, and the AGPL's terms extend to users who interact with a program over a network. Using PyMuPDF would mean the deployed service has to be offered under AGPL terms, which conflicts with presenting the project as MIT. The practical risk for a public university project is small, but the mismatch is real and anyone reusing the code would inherit it. This is our reading, not legal advice.
 
-The licence column reflects each project's stated licence as we know it and was not re-verified on the date above.
+On 2026-11-29 the licences GitHub reports for the repositories were checked: Docling MIT, pdfplumber MIT, pdfminer.six MIT, PyMuPDF AGPL-3.0. GitHub reports no single licence for pypdfium2, so its entry is the project's own statement and is confirmed only if the fallback in point 5 of the decision is used.
 
 ## Options
 
@@ -54,7 +54,7 @@ The licence column reflects each project's stated licence as we know it and was 
 
 ## Decision
 
-Proposed:
+The group accepted the proposal: Docling and pdfplumber.
 
 1. **Do not use PyMuPDF.** The project stays under permissive licences only.
 2. **Docling performs structured extraction**: text, reading order, page numbers and tables.
@@ -70,19 +70,21 @@ Proposed:
 - Matching hidden regions from one parser to text from another by page and bounding box is a likely source of bugs. It needs tests with known PDFs.
 - No part of the project carries a copyleft obligation.
 
-## Before accepting
+## Still to check
 
-- [ ] Confirm each library's current licence from its repository.
-- [ ] Run Docling on three corpus papers and check that table cells with numbers are extracted correctly and carry page numbers.
-- [ ] Build one PDF per hidden-text technique (white text, tiny font, invisible render mode, zero opacity, text outside the visible page) and record which ones pdfplumber detects.
-- [ ] Measure ingestion time for one paper with both parsers.
+The proposal listed these as checks before accepting. The group decided without them, so they are now part of the tasks named:
 
-## On acceptance
+- [ ] Run Docling on three corpus papers and check that table cells with numbers are extracted correctly and carry page numbers (W2-02).
+- [ ] Build one PDF per hidden-text technique (white text, tiny font, invisible render mode, zero opacity, text outside the visible page) and record which ones pdfplumber detects (W2-02 for zero-size and white text, W3-10 for the rest). A technique pdfplumber cannot see triggers point 5 of the decision.
+- [ ] Measure ingestion time for one paper with both parsers (W2-02).
+- [ ] Decide whether Docling's model files are baked into the ingest image or downloaded on first use (W2-02).
+- [ ] Confirm the pypdfium2 licence, only if point 5 is triggered.
 
-- Set the status to Accepted and record the test results for each technique here.
-- Replace "Docling/PyMuPDF" in TDD §2, §7.2, §10.1 and §12, and in the README's tech stack table.
-- Give the ingest worker its own dependency group or image in TDD §11.
-- Add a changelog entry.
+## Changes made on acceptance
+
+- TDD raised to baseline v1.4: "Docling/PyMuPDF" replaced in §2, §7.2, §10.1 and §12; §10.1 separates hidden-text removal at ingestion from `evidence_sanitizer`; §11.2 and §11.3 give the ingest worker its own image variant with an `ingest` dependency extra.
+- README tech stack, `AGENTS.md` and the implementation plan updated to match.
+- Changelog entry added.
 
 ## Sources
 

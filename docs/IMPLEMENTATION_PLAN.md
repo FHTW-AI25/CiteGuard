@@ -76,7 +76,7 @@ Decisions and access that block the first tasks. The three design decisions have
 | :--- | :--- |
 | P-01 | Choose the two model tiers and pin exact model versions. [ADR 0001](adr/0001-llm-model-selection.md) |
 | P-02 | Decide LangFuse self-hosted (five containers) or LangFuse Cloud. **Decided: LangFuse Cloud, EU region, Hobby plan with an upgrade to Core when needed.** [ADR 0002](adr/0002-langfuse-deployment.md) |
-| P-03 | Decide the PDF parsing libraries, given that PyMuPDF is AGPL. [ADR 0003](adr/0003-pdf-parsing-libraries.md) |
+| P-03 | Decide the PDF parsing libraries, given that PyMuPDF is AGPL. **Decided: Docling for structure and pdfplumber for hidden-text detection; no PyMuPDF.** [ADR 0003](adr/0003-pdf-parsing-libraries.md) |
 | P-04 | Obtain the Gemini API key; create the Google OAuth client for `AUTH_MODE=prod`; optionally request a Semantic Scholar key. |
 | P-05 | Agree which person owns each of the four tracks and fill in the names in [Tracks](#tracks). |
 | P-06 | Pick the sample thesis chapter and its bibliography used for development and demos (10 to 15 open-access papers). |
@@ -112,7 +112,7 @@ Goal: a correct audit from the command line. No frontend work depends on this we
 | ID | Task | Owner | Depends on | Done when |
 | :--- | :--- | :--- | :--- | :--- |
 | W2-01 | Paper upload endpoint, `paper_storage`, publish `ingest.paper.requested`. RabbitMQ topology declared in code (quorum queues, delivery limit, dead-letter exchange). | A | W1-10 | Uploading a PDF creates a `papers` row and a queued message; a poisoned message lands in the dead-letter queue after 3 deliveries. |
-| W2-02 | Ingest worker, part 1: PDF parsing with hidden-text removal, chunking with page numbers, embeddings, `tsvector`. | A | W2-01 | The sample bibliography is indexed; each chunk has a page number; a PDF with zero-size hidden text yields none of that text. |
+| W2-02 | Ingest worker, part 1: PDF parsing with Docling, hidden-text removal with the pdfplumber visibility check, chunking with page numbers, embeddings, `tsvector`. The parsers go into the `ingest` extra and the ingest image. Includes the W2-02 checks in [ADR 0003](adr/0003-pdf-parsing-libraries.md). | A | W2-01 | The sample bibliography is indexed; each chunk has a page number; a number from a table cell is found in a chunk; a PDF with zero-size or white hidden text yields none of that text. |
 | W2-03 | Ingest worker, part 2: LightRAG insert per project workspace and the typed Neo4j nodes from §5.2. | B | W2-02 | Cypher queries return `Paper`, `MetricResult` and `CITES` data for the sample corpus; two projects do not see each other's graph. |
 | W2-04 | `corpus-rag-mcp`: `search_paper_chunks` (BM25 + dense with RRF, and a dense-only switch), `get_page_window`, `get_paper_index_status`. | B | W2-02 | A retrieval test set of exact-number queries reaches the agreed Recall@5; results are scoped by project. |
 | W2-05 | `corpus-rag-mcp`: `query_lightrag_graph` with a switch to disable it. | B | W2-03 | A seeded cross-paper contradiction is returned in `hybrid` mode. |
@@ -144,7 +144,7 @@ Goal: the product a user would actually see, with every run traced.
 | W3-07 | Corpus view: PDF and `.bib` upload with ingestion progress. | D | W2-01 | A dropped PDF goes from pending to indexed in the UI. |
 | W3-08 | Knowledge graph view: lineage mini-view in the inspector, then the full explorer with relation filters. | B | W2-03 | The seeded contradiction is visible from the claim it affects. |
 | W3-09 | Ablation runner: `benchmarks/run_eval.py` runs a named profile over the suite, tags the LangFuse traces, writes scores (§10.2) and a results file. Includes the single-agent control variant. | C | W2-14, W3-02 | One full-system run and one control run complete and produce comparable result files. |
-| W3-10 | Injection suite: 20 seeded PDFs (hidden text, instruction strings, tool-hijack attempts) and the definition of a successful attack. | B | W2-02 | The suite runs against the pipeline and reports an attack success rate. |
+| W3-10 | Injection suite: 20 seeded PDFs (hidden text, instruction strings, tool-hijack attempts) and the definition of a successful attack. Records which hidden-text techniques the visibility check detects ([ADR 0003](adr/0003-pdf-parsing-libraries.md)). | B | W2-02 | The suite runs against the pipeline and reports an attack success rate. |
 | W3-11 | Accessibility and dark mode pass; empty, loading and error states. | D | W3-03 | Keyboard navigation works across the three panes; status is not conveyed by colour alone. |
 
 **M3 check:** in the browser, upload the bibliography → audit the chapter → watch claims resolve live → accept a patch → open the trace from the telemetry drawer.

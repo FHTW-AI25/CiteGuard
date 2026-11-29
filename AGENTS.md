@@ -4,7 +4,7 @@ This file gives AI coding agents the context they need to work in this repositor
 
 ## Repository state
 
-This repository is **pre-implementation**. It contains documentation only: the Technical Design Document (`docs/TDD.md`, architecture baseline v1.3), the implementation plan, the evaluation protocol, the ADRs, the contributing guide and the versioning files. There is no source code, build, lint or test setup yet, so there are no verified commands. When you add the first build/test tooling (task W1-01), record the real commands here.
+This repository is **pre-implementation**. It contains documentation only: the Technical Design Document (`docs/TDD.md`, architecture baseline v1.4), the implementation plan, the evaluation protocol, the ADRs, the contributing guide and the versioning files. There is no source code, build, lint or test setup yet, so there are no verified commands. When you add the first build/test tooling (task W1-01), record the real commands here.
 
 `docs/TDD.md` is the source of truth for architecture, schemas, tool signatures, API routes and the compose file. Read the relevant section before implementing a component, and update the TDD when an implementation deliberately diverges from it.
 
@@ -12,7 +12,7 @@ This repository is **pre-implementation**. It contains documentation only: the T
 
 `CONTRIBUTING.md` holds the group's workflow rules. The ones that affect how changes are made here: branches are named after the task ID (`w2-04-chunk-search`), commit subjects are lower case and imperative with no trailing full stop, pull requests are titled `W2-04: …` and squash-merged, prompts live in version-controlled files rather than inline in code, database tests use real PostgreSQL 18 (not SQLite), and CI tests never call a live model or external API.
 
-`docs/adr/` holds architecture decision records. Check the status before relying on one: a **Proposed** ADR is a recommendation, and the TDD still shows the old choice until it is **Accepted**. As of baseline v1.3, ADR 0002 (LangFuse Cloud, EU region, Hobby plan) is Accepted. ADRs 0001 (models) and 0003 (PDF parsing, proposing to drop PyMuPDF) are still Proposed, so the model names and "Docling/PyMuPDF" in the TDD are not final.
+`docs/adr/` holds architecture decision records. Check the status before relying on one: a **Proposed** ADR is a recommendation, and the TDD still shows the old choice until it is **Accepted**. As of baseline v1.4, ADR 0002 (LangFuse Cloud, EU region, Hobby plan) and ADR 0003 (Docling and pdfplumber) are Accepted. ADR 0001 (models) is still Proposed, so the model names in the TDD are not final.
 
 ## Versioning and changelog
 
@@ -30,7 +30,7 @@ Non-goals: CiteGuard never mutates the thesis repository (it emits reviewable un
 
 ## Planned stack and layout (TDD §11)
 
-- `backend/`: FastAPI API, Google ADK 2.x worker, SQLAlchemy 2.0 async models, Alembic. Python 3.12, dependencies managed with `uv` (`pyproject.toml` + `uv.lock`). The API and the `adk-worker` are the same image with different commands (`uvicorn app.main:app` vs `python -m app.workers.audit_worker`).
+- `backend/`: FastAPI API, Google ADK 2.x worker, SQLAlchemy 2.0 async models, Alembic. Python 3.12, dependencies managed with `uv` (`pyproject.toml` + `uv.lock`). The API and the `adk-worker` are the same image with different commands (`uvicorn app.main:app` vs `python -m app.workers.audit_worker`). The `ingest-worker` is built from the same Dockerfile with the `ingest` extra, which is the only place Docling and pdfplumber are installed. Do not add PyMuPDF (`fitz`): it is AGPL and was rejected in ADR 0003.
 - `mcp-servers/{latex-mcp,corpus-rag-mcp,academic-search-mcp}/`: three FastMCP servers over Streamable HTTP on ports 8001, 8002, 8003.
 - `frontend/`: Vite 6, React 19, strict TypeScript, Tailwind v4, shadcn/ui, managed with `pnpm`.
 - `benchmarks/`: synthetic corruption generator and ablation runner (`benchmarks/run_eval.py`).
