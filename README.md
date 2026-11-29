@@ -227,7 +227,7 @@ citeguard/
 └── docker-compose.yml
 ```
 
-The scaffold exists: the Python workspace, the four Python packages and the frontend project are in place with their tooling. The backend has the FastAPI skeleton in `backend/app/api/` (settings, health endpoint, error model, CORS); the MCP servers and the frontend contain only a placeholder. The other subdirectories of `backend/app/`, `benchmarks/` and `docker-compose.yml` do not exist yet.
+The scaffold exists: the Python workspace, the four Python packages and the frontend project are in place with their tooling. The backend has the FastAPI skeleton in `backend/app/api/` (settings, health endpoint, error model, CORS); the MCP servers and the frontend contain only a placeholder. `docker-compose.yml` starts the data services only. The other subdirectories of `backend/app/` and `benchmarks/` do not exist yet.
 
 ## Development
 
