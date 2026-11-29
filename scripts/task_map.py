@@ -5,10 +5,10 @@ The map is written into the body of the issue labelled `task-map`. It is rebuilt
 by .github/workflows/task-map.yml whenever an issue or a branch changes.
 
 Usage:
-    python3 scripts/task_map.py            print the map to stdout
-    python3 scripts/task_map.py --update   write it to the task-map issue
+    uv run python scripts/task_map.py            print the map to stdout
+    uv run python scripts/task_map.py --update   write it to the task-map issue
 
-It uses the standard library only and needs Python 3.8 or later.
+It uses the standard library only and needs Python 3.10 or later.
 
 Needs the `gh` CLI, authenticated (in CI through GH_TOKEN) and, outside a
 checkout of the repository, GH_REPO=owner/name.
@@ -24,16 +24,23 @@ Where the data comes from:
     blocked     the issue is open and a dependency is still open
 """
 
+from __future__ import annotations
+
 import json
 import re
 import subprocess
 import sys
 import tempfile
+from typing import Any
 
 MAP_LABEL = "task-map"
 MAP_TITLE = "Task map"
 CRITICAL_LABEL = "critical-path"
 ID_RE = re.compile(r"^(P-\d\d|W\d-\d\d): (.+)$")
+
+# One task, keyed by field name, and all tasks keyed by task ID.
+Task = dict[str, Any]
+Tasks = dict[str, Task]
 
 # symbol, legend text, fill, border, text colour
 STATES = {
@@ -44,11 +51,11 @@ STATES = {
 }
 
 
-def gh(args):
+def gh(args: list[str]) -> str:
     return subprocess.check_output(["gh"] + args).decode("utf-8")
 
 
-def load():
+def load() -> tuple[list[dict[str, Any]], list[str]]:
     fields = "number,title,state,body,labels,milestone"
     issues = json.loads(
         gh(["issue", "list", "--state", "all", "--limit", "1000", "--json", fields])
@@ -59,8 +66,10 @@ def load():
     return issues, [b.lower() for b in branches]
 
 
-def build(issues, branches):
-    tasks, by_number, map_issue = {}, {}, None
+def build(issues: list[dict[str, Any]], branches: list[str]) -> tuple[Tasks, dict[str, Any] | None]:
+    tasks: Tasks = {}
+    by_number: dict[int, str] = {}
+    map_issue: dict[str, Any] | None = None
     for it in issues:
         labels = [label["name"] for label in it["labels"]]
         if MAP_LABEL in labels:
@@ -110,7 +119,7 @@ def build(issues, branches):
     return tasks, map_issue
 
 
-def node(t):
+def node(t: Task) -> str:
     name = t["name"].replace('"', "'")
     if len(name) > 44:
         name = name[:43].rstrip() + "…"
@@ -119,7 +128,9 @@ def node(t):
     )
 
 
-def diagram(tasks, ids, edges, direction="LR"):
+def diagram(
+    tasks: Tasks, ids: set[str], edges: set[tuple[str, str]], direction: str = "LR"
+) -> list[str]:
     out = ["```mermaid", "flowchart " + direction]
     out += [node(tasks[i]) for i in sorted(ids)]
     out += [
@@ -131,14 +142,15 @@ def diagram(tasks, ids, edges, direction="LR"):
     return out
 
 
-def critical_edges(tasks):
+def critical_edges(tasks: Tasks) -> set[tuple[str, str]]:
     """Link each critical task to the nearest critical tasks it depends on,
     following dependencies through tasks that are not on the critical path."""
-    edges = set()
+    edges: set[tuple[str, str]] = set()
     for t in tasks.values():
         if not t["critical"]:
             continue
-        seen, stack = set(), list(t["deps"])
+        seen: set[str] = set()
+        stack = list(t["deps"])
         while stack:
             d = stack.pop()
             if d in seen:
@@ -151,7 +163,7 @@ def critical_edges(tasks):
     return edges
 
 
-def task_line(t, tasks):
+def task_line(t: Task, tasks: Tasks) -> str:
     line = f"- #{t['number']} **{t['id']}** {t['name']}"
     if t["state"] == "blocked":
         waiting = [f"{d} (#{tasks[d]['number']})" for d in t["deps"] if not tasks[d]["closed"]]
@@ -160,7 +172,7 @@ def task_line(t, tasks):
     return line
 
 
-def render(tasks):
+def render(tasks: Tasks) -> str:
     order = sorted(tasks.values(), key=lambda t: t["id"])
     milestones = sorted({t["milestone"] for t in order})
     done = sum(t["closed"] for t in order)
@@ -228,7 +240,7 @@ def render(tasks):
     return "\n".join(out) + "\n"
 
 
-def main():
+def main() -> None:
     issues, branches = load()
     tasks, map_issue = build(issues, branches)
     if not tasks:
