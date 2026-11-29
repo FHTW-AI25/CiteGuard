@@ -238,6 +238,7 @@ uv sync --all-packages      # install all Python projects and tools into .venv
 uv run pytest               # run the Python tests
 uv run ruff check           # lint
 uv run ruff format          # format
+uv run mypy                 # type-check
 
 cd frontend
 corepack pnpm install       # install the frontend dependencies

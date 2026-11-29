@@ -17,6 +17,7 @@ members = ["backend", "mcp-servers/*"]
 
 [dependency-groups]
 dev = [
+    "mypy>=2.4.1",
     "pytest>=8.3",
     "ruff>=0.8",
 ]
@@ -30,6 +31,21 @@ extend-exclude = ["frontend", "*.md"]
 [tool.ruff.lint]
 # E/W pycodestyle, F pyflakes, I import order, UP modern syntax, B likely bugs.
 select = ["E", "W", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+# Every workspace member and the shared tests and scripts.
+files = ["backend", "mcp-servers", "tests", "scripts"]
+# Each member's directory is a module root, so that backend/app is the module
+# `app` and not `backend.app`. A new member is added here.
+mypy_path = [
+    "backend",
+    "mcp-servers/latex-mcp",
+    "mcp-servers/corpus-rag-mcp",
+    "mcp-servers/academic-search-mcp",
+]
+explicit_package_bases = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "backend/tests", "mcp-servers"]

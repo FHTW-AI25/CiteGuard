@@ -4,7 +4,7 @@ This file gives AI coding agents the context they need to work in this repositor
 
 ## Repository state
 
-The repository holds the design documents and a **scaffold**: a uv workspace with four Python packages (`backend/` and three MCP servers), a Vite and React frontend, and their tooling. Each package contains only a placeholder and a smoke test. No feature is implemented yet, and there is no `docker-compose.yml`, no database migration and no CI yet.
+The repository holds the design documents and a **scaffold**: a uv workspace with four Python packages (`backend/` and three MCP servers), a Vite and React frontend, and their tooling. Each package contains only a placeholder and a smoke test. No feature is implemented yet, and there is no `docker-compose.yml` and no database migration yet. CI (`.github/workflows/ci.yml`) runs the commands below on every pull request.
 
 ## Commands
 
@@ -16,6 +16,7 @@ uv run pytest                                       # all Python tests
 uv run pytest backend/tests/test_x.py::test_name    # one test
 uv run ruff check                                   # lint (--fix for safe fixes)
 uv run ruff format                                  # format
+uv run mypy                                         # type-check (strict)
 uv add --package citeguard-backend <name>           # add a dependency to one project
 
 cd frontend
@@ -28,7 +29,9 @@ corepack pnpm build                                 # production build
 - Workspace members and their modules: `citeguard-backend` (`app`), `latex-mcp` (`latex_mcp`), `corpus-rag-mcp` (`corpus_rag_mcp`), `academic-search-mcp` (`academic_search_mcp`). A new member needs a distinct module name, because all are installed into the same environment.
 - No manifest contains a version. Python packages read the root `VERSION` through hatchling (`dynamic = ["version"]`), and the frontend reads it in `vite.config.ts`. `tests/test_versions.py` checks this.
 - Images are built with the repository root as the build context (`context: .`, `dockerfile: backend/Dockerfile`), because the lock file and `VERSION` are at the root. The Dockerfile pattern is in TDD §11.2.
-- Mark a test that calls a real model or external API with `@pytest.mark.live`.
+- Mark a test that calls a real model or external API with `@pytest.mark.live`; CI runs `pytest -m "not live"`.
+- mypy runs in strict mode over every member. A new workspace member is added to `mypy_path` in the root `pyproject.toml` and gets a `py.typed` marker.
+- CI fails a pull request that does not change `CHANGELOG.md`, unless it has the `skip-changelog` label.
 - When a new environment variable is added, add it to `.env.example`, the compose file in TDD §11.3 and the README table.
 
 `docs/TDD.md` is the source of truth for architecture, schemas, tool signatures, API routes and the compose file. Read the relevant section before implementing a component, and update the TDD when an implementation deliberately diverges from it.

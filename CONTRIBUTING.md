@@ -79,8 +79,21 @@ Some changes affect everyone. Announce them in the group channel and get agreeme
 ## Changelog and versions
 
 - Add a line under `## [Unreleased]` in `CHANGELOG.md` in the same pull request as any change a user or deployer would notice. Internal refactoring and tests do not need one.
+- CI fails a pull request that does not touch `CHANGELOG.md`. If the change really needs no entry, add the label `skip-changelog` to the pull request and the check passes.
 - Mark breaking changes with a leading `**Breaking:**`. What counts as breaking is listed in [docs/VERSIONING.md](docs/VERSIONING.md).
 - Do not edit `VERSION` or released changelog sections by hand. Releases are cut by track A at the end of each milestone with `scripts/bump-version.sh`.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and on every push to `main`. It has three jobs, and all three must pass before a pull request can be merged:
+
+| Job | What it runs |
+| :--- | :--- |
+| **Python** | `uv sync --all-packages --locked`, `ruff check`, `ruff format --check`, `mypy` (strict), `pytest -m "not live"` |
+| **Frontend** | `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
+| **Changelog** | Pull requests only: fails unless `CHANGELOG.md` changed or the `skip-changelog` label is set |
+
+Run the same commands locally before pushing; the table in [Development setup](#development-setup) lists them. `--locked` and `--frozen-lockfile` fail when a manifest changed without its lock file, so commit `uv.lock` and `frontend/pnpm-lock.yaml` together with the manifest.
 
 ## Design changes and decisions
 
@@ -108,6 +121,7 @@ The Python projects (`backend/` and the three MCP servers) form one uv workspace
 | Run the tests of one project | `uv run pytest backend` |
 | Lint Python | `uv run ruff check` (add `--fix` to apply safe fixes) |
 | Format Python | `uv run ruff format` |
+| Type-check Python | `uv run mypy` |
 | Add a dependency to one project | `uv add --package citeguard-backend <name>` |
 | Add a development tool for everyone | `uv add --dev <name>` |
 | Install frontend dependencies | `corepack pnpm install` in `frontend/` |
