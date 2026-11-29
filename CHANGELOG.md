@@ -8,6 +8,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- Repository scaffold: a uv workspace with the `backend` and three MCP server packages, a Vite, React and TypeScript frontend managed with pnpm, `ruff`, `pytest` and `vitest` with one smoke test each, `.env.example` and a root `.dockerignore`. Every package reads its version from `VERSION`.
 - Agent instructions (`AGENTS.md`) for AI coding tools, with `CLAUDE.md` importing it so that every harness reads the same file.
 - Architecture decision records (`docs/adr/`) with a process and template, and three proposed records: model selection (0001), LangFuse deployment (0002) and PDF parsing libraries (0003).
 - Contributing guide (`CONTRIBUTING.md`) covering tasks and issues, branches, commit and pull-request rules, review pairs and project-specific code rules.
@@ -17,6 +18,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 
+- Technical Design Document baseline v1.6: the Python projects form one uv workspace with a single lock file, and every image is built with the repository root as its build context. The Dockerfile templates and the `build` entries of the compose file changed accordingly.
 - **New models, all served by the group's LiteLLM server, replace Gemini** (ADR 0001 accepted, TDD baseline v1.5). The fast tier is `gpt-6-luna`, the strong tier `gpt-6.1-terra`, and embeddings come from `bge-m3`, so vector columns are `vector(1024)` instead of `vector(768)`. `LITELLM_BASE_URL` and `LITELLM_API_KEY` replace `GOOGLE_API_KEY`, and `MODEL_FAST`, `MODEL_STRONG` and `MODEL_EMBEDDING` are new.
 - **Docling and pdfplumber are the PDF parsing libraries; PyMuPDF is dropped** because of its AGPL licence (ADR 0003 accepted, TDD baseline v1.4). Hidden PDF text is removed at ingestion by a pdfplumber-based visibility check, and the ingest worker gets its own image variant with an `ingest` dependency extra.
 - **LangFuse Cloud replaces the self-hosted LangFuse stack** (ADR 0002 accepted, TDD baseline v1.3). The compose file no longer contains LangFuse, ClickHouse, Redis or MinIO, `LANGFUSE_HOST` defaults to the EU cloud endpoint, and services start without tracing when the LangFuse keys are empty. The variables `LANGFUSE_ENCRYPTION_KEY`, `CLICKHOUSE_PASSWORD`, `REDIS_PASSWORD` and `MINIO_ROOT_PASSWORD` are no longer used.

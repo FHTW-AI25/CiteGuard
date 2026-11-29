@@ -2,7 +2,7 @@
 
 | Metadata | Details |
 | :--- | :--- |
-| **Document Status** | Proposed — Architecture Baseline v1.5 (v1.1: corrections after checking against google-adk 2.15, lightrag-hku 1.5, langfuse 5.x and fastmcp 4.x; v1.2: LangFuse server raised to v4 to match SDK v5; v1.3: LangFuse Cloud replaces the self-hosted stack, see ADR 0002; v1.4: Docling and pdfplumber replace Docling/PyMuPDF, see ADR 0003; v1.5: `gpt-6-luna`, `gpt-6.1-terra` and `bge-m3` embeddings (1024 dimensions), all through the group's LiteLLM server, replace Gemini, see ADR 0001) |
+| **Document Status** | Proposed — Architecture Baseline v1.6 (v1.1: corrections after checking against google-adk 2.15, lightrag-hku 1.5, langfuse 5.x and fastmcp 4.x; v1.2: LangFuse server raised to v4 to match SDK v5; v1.3: LangFuse Cloud replaces the self-hosted stack, see ADR 0002; v1.4: Docling and pdfplumber replace Docling/PyMuPDF, see ADR 0003; v1.5: `gpt-6-luna`, `gpt-6.1-terra` and `bge-m3` embeddings (1024 dimensions), all through the group's LiteLLM server, replace Gemini, see ADR 0001; v1.6: the Python projects form one uv workspace and every image is built from the repository root) |
 | **Reference Standard** | Adapted from Google ADK Technical Design Document Reference Architecture |
 | **Primary Stack** | Google ADK 2.x, FastMCP (Streamable HTTP), FastAPI, PostgreSQL 18 (`pgvector`, native `uuidv7()`), SQLAlchemy 2.0 (Async), Alembic, RabbitMQ, Neo4j + LightRAG, Vite + React + Tailwind CSS + shadcn/ui, OpenTelemetry + LangFuse, Docker Compose |
 | **Core Objective** | Design, implement, evaluate, and benchmark a production-ready Multi-Agent System that audits Master's thesis drafts (`.tex` / `.md`) against cited literature for factual faithfulness, numeric drift, and citation accuracy. |
@@ -625,27 +625,39 @@ FastAPIInstrumentor.instrument_app(app)
 
 ```text
 citeguard/
+├── pyproject.toml            # uv workspace root: members, dev tools, ruff and pytest config
+├── uv.lock                   # One lock file for all Python projects
+├── VERSION                   # Single source of the version for every package
+├── .env.example
 ├── backend/                  # FastAPI API + ADK 2.x Worker + Alembic migrations
+│   ├── pyproject.toml        # Package `citeguard-backend`, module `app`
 │   ├── app/
 │   │   ├── api/              # REST + SSE + Auth strategies (dev/prod)
 │   │   ├── agents/           # ADK Workflow, LlmAgents, FunctionNodes, MemoryService
 │   │   ├── db/               # SQLAlchemy 2.0 async models (UUID v7), Alembic
 │   │   └── workers/          # RabbitMQ consumers: audit_worker, ingest_worker
+│   ├── tests/
 │   └── Dockerfile
 ├── mcp-servers/
-│   ├── latex-mcp/            # FastMCP :8001 (Streamable HTTP)
-│   ├── corpus-rag-mcp/       # FastMCP :8002 (pgvector + Neo4j/LightRAG)
-│   └── academic-search-mcp/  # FastMCP :8003 (OpenAlex / arXiv / S2)
-├── frontend/                 # Vite + React + Tailwind + shadcn/ui
+│   ├── latex-mcp/            # FastMCP :8001 (Streamable HTTP), module `latex_mcp`
+│   ├── corpus-rag-mcp/       # FastMCP :8002 (pgvector + Neo4j/LightRAG), module `corpus_rag_mcp`
+│   └── academic-search-mcp/  # FastMCP :8003 (OpenAlex / arXiv / S2), module `academic_search_mcp`
+├── frontend/                 # Vite + React + Tailwind + shadcn/ui, managed with pnpm
 │   ├── src/
 │   └── Dockerfile
 ├── benchmarks/               # Synthetic corruption generator & ablation runner
 └── docker-compose.yml
 ```
 
+**One uv workspace.** `backend/` and the three MCP servers are members of a single uv workspace declared in the root `pyproject.toml`. They share one `uv.lock` and one virtual environment, so `uv sync --all-packages` installs everything and `uv run pytest` at the root runs every Python test. Each member is still its own package with its own dependencies, and each image installs only its own member (`uv sync --package <name>`). Every member has a distinct top-level module name, because they are installed side by side in development.
+
+**One version.** Every Python package declares `dynamic = ["version"]` and reads the root `VERSION` file through hatchling; the frontend reads the same file in `vite.config.ts`. No manifest contains a version number.
+
+**Build context.** Because the lock file and `VERSION` live at the root, every image is built with the repository root as its context and its own Dockerfile (`context: .`, `dockerfile: backend/Dockerfile`). The root `.dockerignore` keeps `.git`, virtual environments and `node_modules` out of the context.
+
 ### 11.2 Multi-Stage `Dockerfile` Templates
 
-**Backend & ADK Worker (`backend/Dockerfile`):**
+**Backend & ADK Worker (`backend/Dockerfile`), built from the repository root:**
 
 ```dockerfile
 FROM python:3.12-slim AS builder
@@ -653,41 +665,55 @@ FROM python:3.12-slim AS builder
 # console scripts (uvicorn, alembic) hard-code the interpreter path.
 WORKDIR /app
 RUN pip install --no-cache-dir uv
-COPY pyproject.toml uv.lock ./
+ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1
+# The workspace has one lock file, and uv needs every member's manifest to read it.
+COPY pyproject.toml uv.lock VERSION ./
+COPY backend/pyproject.toml backend/
+COPY mcp-servers/latex-mcp/pyproject.toml mcp-servers/latex-mcp/
+COPY mcp-servers/corpus-rag-mcp/pyproject.toml mcp-servers/corpus-rag-mcp/
+COPY mcp-servers/academic-search-mcp/pyproject.toml mcp-servers/academic-search-mcp/
 # Empty for the API and the audit worker. The ingest worker is built with
 # UV_EXTRAS="--extra ingest", which adds Docling and pdfplumber (ADR 0003).
 ARG UV_EXTRAS=""
-# Dependencies only; the application source is copied in the runtime stage.
-RUN uv sync --frozen --no-dev --no-install-project ${UV_EXTRAS}
+# Step 1, cached until a manifest or the lock changes: third-party packages only.
+RUN uv sync --frozen --no-dev --no-install-workspace --package citeguard-backend ${UV_EXTRAS}
+# Step 2: the application, installed into the virtualenv as a normal package.
+COPY backend/app backend/app
+RUN uv sync --frozen --no-dev --no-editable --package citeguard-backend ${UV_EXTRAS}
 
 FROM python:3.12-slim AS runtime
 RUN groupadd --gid 10001 app && useradd --uid 10001 --gid app --create-home app
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
-COPY app ./app
-COPY alembic ./alembic
-COPY alembic.ini ./
+COPY backend/alembic ./alembic
+COPY backend/alembic.ini ./
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 USER app
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
+The two `uv sync` steps and the non-root runtime stage were built and run during task W1-01, before `alembic` and `uvicorn` existed; those last lines are untested. The MCP server images follow the same pattern with `--package latex-mcp` and so on.
+
 The PDF parsers live in an optional dependency group, `[project.optional-dependencies] ingest`, in `backend/pyproject.toml`. Docling brings a deep-learning runtime and model files, so only the ingest worker's image installs it; the API and audit worker images stay small. No image contains a language or embedding model: all model calls go to the LiteLLM server (§6.3).
 
-**Frontend (`frontend/Dockerfile`):**
+**Frontend (`frontend/Dockerfile`), built from the repository root:**
 
 ```dockerfile
 FROM node:22-alpine AS builder
+# vite.config.ts reads ../VERSION, so the file sits next to the frontend directory.
 WORKDIR /build
-COPY package.json pnpm-lock.yaml ./
+COPY VERSION ./
+WORKDIR /build/frontend
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+# corepack installs the pnpm version pinned in package.json ("packageManager").
 RUN corepack enable && pnpm install --frozen-lockfile
-COPY . .
+COPY frontend/ ./
 RUN pnpm build
 
 FROM nginx:1.27-alpine AS runtime
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=builder /build/dist /usr/share/nginx/html
+COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /build/frontend/dist /usr/share/nginx/html
 EXPOSE 80
 ```
 
@@ -750,7 +776,9 @@ services:
     networks: [internal]
 
   latex-mcp:
-    build: ./mcp-servers/latex-mcp
+    build:
+      context: .
+      dockerfile: mcp-servers/latex-mcp/Dockerfile
     environment:
       MCP_SERVICE_TOKEN: ${LATEX_MCP_TOKEN:-dev_latex_token}
     volumes:
@@ -758,7 +786,9 @@ services:
     networks: [internal]
 
   corpus-rag-mcp:
-    build: ./mcp-servers/corpus-rag-mcp
+    build:
+      context: .
+      dockerfile: mcp-servers/corpus-rag-mcp/Dockerfile
     environment:
       MCP_SERVICE_TOKEN: ${CORPUS_MCP_TOKEN:-dev_corpus_token}
       DATABASE_URL: postgresql+asyncpg://citeguard:${POSTGRES_PASSWORD:-citeguard_dev}@postgres:5432/citeguard
@@ -782,7 +812,8 @@ services:
 
   ingest-worker:
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
       args:
         UV_EXTRAS: "--extra ingest"   # Docling and pdfplumber, this image only
     command: ["python", "-m", "app.workers.ingest_worker"]
@@ -813,7 +844,9 @@ services:
     networks: [internal]
 
   academic-search-mcp:
-    build: ./mcp-servers/academic-search-mcp
+    build:
+      context: .
+      dockerfile: mcp-servers/academic-search-mcp/Dockerfile
     environment:
       MCP_SERVICE_TOKEN: ${ACADEMIC_MCP_TOKEN:-dev_academic_token}
       OPENALEX_MAILTO: ${OPENALEX_MAILTO:-dev@citeguard.local}
@@ -821,7 +854,9 @@ services:
     networks: [internal]
 
   backend-api:
-    build: ./backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     ports:
       - "8000:8000"
     environment:
@@ -845,7 +880,9 @@ services:
     networks: [internal, edge]
 
   adk-worker:
-    build: ./backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     command: ["python", "-m", "app.workers.audit_worker"]
     environment:
       DATABASE_URL: postgresql+asyncpg://citeguard:${POSTGRES_PASSWORD:-citeguard_dev}@postgres:5432/citeguard
@@ -875,7 +912,9 @@ services:
     networks: [internal]
 
   frontend:
-    build: ./frontend
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
     ports:
       - "5173:80"
     depends_on:

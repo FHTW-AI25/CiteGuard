@@ -4,7 +4,32 @@ This file gives AI coding agents the context they need to work in this repositor
 
 ## Repository state
 
-This repository is **pre-implementation**. It contains documentation only: the Technical Design Document (`docs/TDD.md`, architecture baseline v1.5), the implementation plan, the evaluation protocol, the ADRs, the contributing guide and the versioning files. There is no source code, build, lint or test setup yet, so there are no verified commands. When you add the first build/test tooling (task W1-01), record the real commands here.
+The repository holds the design documents and a **scaffold**: a uv workspace with four Python packages (`backend/` and three MCP servers), a Vite and React frontend, and their tooling. Each package contains only a placeholder and a smoke test. No feature is implemented yet, and there is no `docker-compose.yml`, no database migration and no CI yet.
+
+## Commands
+
+Run Python commands from the repository root. All Python projects share one `uv.lock` and one `.venv`.
+
+```bash
+uv sync --all-packages                              # install everything
+uv run pytest                                       # all Python tests
+uv run pytest backend/tests/test_x.py::test_name    # one test
+uv run ruff check                                   # lint (--fix for safe fixes)
+uv run ruff format                                  # format
+uv add --package citeguard-backend <name>           # add a dependency to one project
+
+cd frontend
+corepack pnpm install                               # install
+corepack pnpm test                                  # vitest, single run
+corepack pnpm typecheck                             # tsc
+corepack pnpm build                                 # production build
+```
+
+- Workspace members and their modules: `citeguard-backend` (`app`), `latex-mcp` (`latex_mcp`), `corpus-rag-mcp` (`corpus_rag_mcp`), `academic-search-mcp` (`academic_search_mcp`). A new member needs a distinct module name, because all are installed into the same environment.
+- No manifest contains a version. Python packages read the root `VERSION` through hatchling (`dynamic = ["version"]`), and the frontend reads it in `vite.config.ts`. `tests/test_versions.py` checks this.
+- Images are built with the repository root as the build context (`context: .`, `dockerfile: backend/Dockerfile`), because the lock file and `VERSION` are at the root. The Dockerfile pattern is in TDD §11.2.
+- Mark a test that calls a real model or external API with `@pytest.mark.live`.
+- When a new environment variable is added, add it to `.env.example`, the compose file in TDD §11.3 and the README table.
 
 `docs/TDD.md` is the source of truth for architecture, schemas, tool signatures, API routes and the compose file. Read the relevant section before implementing a component, and update the TDD when an implementation deliberately diverges from it.
 
@@ -12,7 +37,7 @@ This repository is **pre-implementation**. It contains documentation only: the T
 
 `CONTRIBUTING.md` holds the group's workflow rules. The ones that affect how changes are made here: branches are named after the task ID (`w2-04-chunk-search`), commit subjects are lower case and imperative with no trailing full stop, pull requests are titled `W2-04: …` and squash-merged, prompts live in version-controlled files rather than inline in code, database tests use real PostgreSQL 18 (not SQLite), and CI tests never call a live model or external API.
 
-`docs/adr/` holds architecture decision records. Check the status before relying on one: a **Proposed** ADR is a recommendation, and the TDD still shows the old choice until it is **Accepted**. As of baseline v1.5 all three are Accepted: 0001 (OpenAI models and a local embedding model), 0002 (LangFuse Cloud, EU region, Hobby plan) and 0003 (Docling and pdfplumber). Each lists open checks under "Still to check" that belong to named tasks.
+`docs/adr/` holds architecture decision records. Check the status before relying on one: a **Proposed** ADR is a recommendation, and the TDD still shows the old choice until it is **Accepted**. As of baseline v1.6 all three are Accepted: 0001 (OpenAI models and a local embedding model), 0002 (LangFuse Cloud, EU region, Hobby plan) and 0003 (Docling and pdfplumber). Each lists open checks under "Still to check" that belong to named tasks.
 
 ## Versioning and changelog
 
@@ -20,7 +45,7 @@ The project uses Semantic Versioning with one version for the whole repository, 
 
 - Add a line under `## [Unreleased]` in `CHANGELOG.md` in the same change as any user- or deployer-visible modification (Keep a Changelog headings).
 - Do not edit `VERSION` or released changelog sections by hand. Releases are cut with `scripts/bump-version.sh <major|minor|patch|X.Y.Z>`, which updates both files but does not commit or tag.
-- When adding a package manifest (`pyproject.toml`, `package.json`), make it read from `VERSION` or extend the bump script to update it.
+- A new package manifest must read its version from `VERSION` like the existing ones, and a new Python package is added to the list in `tests/test_versions.py`.
 
 ## What CiteGuard is
 
@@ -28,9 +53,9 @@ A multi-agent system that audits Master's thesis drafts (`.tex` / `.md`) sentenc
 
 Non-goals: CiteGuard never mutates the thesis repository (it emits reviewable unified `.patch` diffs only) and does not compile LaTeX to PDF.
 
-## Planned stack and layout (TDD §11)
+## Stack and layout (TDD §11)
 
-- `backend/`: FastAPI API, Google ADK 2.x worker, SQLAlchemy 2.0 async models, Alembic. Python 3.12, dependencies managed with `uv` (`pyproject.toml` + `uv.lock`). The API and the `adk-worker` are the same image with different commands (`uvicorn app.main:app` vs `python -m app.workers.audit_worker`). The `ingest-worker` is built from the same Dockerfile with the `ingest` extra, which is the only place Docling and pdfplumber are installed. Do not add PyMuPDF (`fitz`): it is AGPL and was rejected in ADR 0003.
+- `backend/`: FastAPI API, Google ADK 2.x worker, SQLAlchemy 2.0 async models, Alembic. Python 3.12, managed with `uv` as a workspace member. The API and the `adk-worker` are the same image with different commands (`uvicorn app.main:app` vs `python -m app.workers.audit_worker`). The `ingest-worker` is built from the same Dockerfile with the `ingest` extra, which is the only place Docling and pdfplumber are installed. Do not add PyMuPDF (`fitz`): it is AGPL and was rejected in ADR 0003.
 - `mcp-servers/{latex-mcp,corpus-rag-mcp,academic-search-mcp}/`: three FastMCP servers over Streamable HTTP on ports 8001, 8002, 8003.
 - `frontend/`: Vite 6, React 19, strict TypeScript, Tailwind v4, shadcn/ui, managed with `pnpm`.
 - `benchmarks/`: synthetic corruption generator and ablation runner (`benchmarks/run_eval.py`).
@@ -80,7 +105,7 @@ Decided in ADR 0001. Never hard-code a model name; read the tier from configurat
 - `MODEL_STRONG` (default `openai/gpt-6.1-terra`): `faithfulness_judge`, `revision_patcher`.
 - `MODEL_EMBEDDING` (default `baai/bge-m3`): 1024 dimensions, dense output only.
 
-Every model call, including embeddings, goes to the LiteLLM server at `LITELLM_BASE_URL` with `LITELLM_API_KEY`. ADK reaches it through its `LiteLlm` wrapper (`google.adk.models.lite_llm`, needs `google-adk[extensions]`). There is no provider key in the project, no Gemini model and no `GOOGLE_API_KEY` (the `GOOGLE_CLIENT_*` variables are for Google login only). Do not add a library that loads a model inside a container, and do not add client-side response caching or model fallbacks: both would distort the evaluation.
+Every model call, including embeddings, goes to the LiteLLM server at `LITELLM_BASE_URL` with `LITELLM_API_KEY`. ADK reaches it through its `LiteLlm` wrapper (`google.adk.models.lite_llm`, needs `google-adk[extensions]`), as `LiteLlm(model=f"litellm_proxy/{name}", api_base=..., api_key=...)`; the `litellm_proxy/` prefix selects the transport and the rest is the name on the server. There is no provider key in the project, no Gemini model and no `GOOGLE_API_KEY` (the `GOOGLE_CLIENT_*` variables are for Google login only). Do not add a library that loads a model inside a container, and do not add client-side response caching or model fallbacks: both would distort the evaluation.
 
 Embeddings are `vector(1024)` with HNSW cosine indexes.
 
