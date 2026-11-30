@@ -227,7 +227,7 @@ citeguard/
 └── docker-compose.yml
 ```
 
-The scaffold exists: the Python workspace, the four Python packages and the frontend project are in place with their tooling, each containing only a placeholder. The subdirectories of `backend/app/`, `benchmarks/` and `docker-compose.yml` do not exist yet.
+The scaffold exists: the Python workspace, the four Python packages and the frontend project are in place with their tooling. The backend has the FastAPI skeleton in `backend/app/api/` (settings, health endpoint, error model, CORS); the MCP servers and the frontend contain only a placeholder. The other subdirectories of `backend/app/`, `benchmarks/` and `docker-compose.yml` do not exist yet.
 
 ## Development
 
@@ -239,6 +239,7 @@ uv run pytest               # run the Python tests
 uv run ruff check           # lint
 uv run ruff format          # format
 uv run mypy                 # type-check
+uv run uvicorn app.main:app --reload   # API on http://localhost:8000/api/v1/health
 
 cd frontend
 corepack pnpm install       # install the frontend dependencies
@@ -246,6 +247,8 @@ corepack pnpm test          # run the frontend tests
 corepack pnpm typecheck     # type-check
 corepack pnpm dev           # development server on http://localhost:5173
 ```
+
+The API reads its settings from environment variables only, not from `.env`; add `--env-file .env` after `uv run` to use the file. With nothing set it starts in development mode with dev authentication.
 
 `corepack` runs the pnpm version pinned in `frontend/package.json`. After `corepack enable pnpm`, plain `pnpm` works too. More detail is in [CONTRIBUTING.md](CONTRIBUTING.md#development-setup).
 
@@ -275,6 +278,7 @@ Environment variables, listed with comments in [`.env.example`](.env.example):
 | `MODEL_FAST`, `MODEL_STRONG`, `MODEL_EMBEDDING` | Model identifiers per tier (optional; defaults are `openai/gpt-6-luna`, `openai/gpt-6.1-terra` and `baai/bge-m3`, as named on the server) |
 | `AUTH_MODE`, `ENVIRONMENT` | Selecting dev or prod authentication |
 | `JWT_SECRET_KEY` | Signing session tokens |
+| `CORS_ORIGINS` | Browser origins allowed to call the API, comma-separated (default `http://localhost:5173`) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Google login in `prod` mode |
 | `POSTGRES_PASSWORD`, `NEO4J_PASSWORD`, `RABBITMQ_USER`, `RABBITMQ_PASS` | Data services |
 | `LATEX_MCP_TOKEN`, `CORPUS_MCP_TOKEN`, `ACADEMIC_MCP_TOKEN` | Service-to-service auth |

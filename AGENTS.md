@@ -4,7 +4,7 @@ This file gives AI coding agents the context they need to work in this repositor
 
 ## Repository state
 
-The repository holds the design documents and a **scaffold**: a uv workspace with four Python packages (`backend/` and three MCP servers), a Vite and React frontend, and their tooling. Each package contains only a placeholder and a smoke test. No feature is implemented yet, and there is no `docker-compose.yml` and no database migration yet. CI (`.github/workflows/ci.yml`) runs the commands below on every pull request.
+The repository holds the design documents and a **scaffold**: a uv workspace with four Python packages (`backend/` and three MCP servers), a Vite and React frontend, and their tooling. The backend has the FastAPI skeleton (`app/main.py`, `app/settings.py`, `app/api/`); the other packages contain only a placeholder and a smoke test. No feature is implemented yet, and there is no `docker-compose.yml` and no database migration yet. CI (`.github/workflows/ci.yml`) runs the commands below on every pull request.
 
 ## Commands
 
@@ -33,6 +33,7 @@ corepack pnpm build                                 # production build
 - mypy runs in strict mode over every member. A new workspace member is added to `mypy_path` in the root `pyproject.toml` and gets a `py.typed` marker.
 - CI fails a pull request that does not change `CHANGELOG.md`, unless it has the `skip-changelog` label.
 - When a new environment variable is added, add it to `.env.example`, the compose file in TDD §11.3 and the README table.
+- API settings are fields of `app.settings.Settings`, read from the environment only (no `.env` file). Route errors are raised as `AppError` subclasses from `app.api.errors`, never as `HTTPException`, so that every error body is RFC 9457 problem details with a `code` (TDD §7.1). Routes go under the `/api/v1` router in `app/main.py`.
 
 `docs/TDD.md` is the source of truth for architecture, schemas, tool signatures, API routes and the compose file. Read the relevant section before implementing a component, and update the TDD when an implementation deliberately diverges from it.
 
