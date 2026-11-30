@@ -506,6 +506,7 @@ FastAPI exposes versioned JSON endpoints under `/api/v1` and a live SSE stream f
 
 | Method & Path | Purpose | Auth |
 | :--- | :--- | :--- |
+| `GET /api/v1/health` | Liveness: returns `{"status": "ok", "version": "…"}` without checking any dependency. | Public |
 | `GET /api/v1/auth/config` | Returns active auth mode (`dev` or `prod`) and Google client metadata so the frontend renders the appropriate login UI. | Public |
 | `POST /api/v1/auth/dev/login` | Enabled **only** when `AUTH_MODE=dev`. Validates simple email/password or dev test user and sets HTTP-only JWT cookie. | Public (Dev only) |
 | `GET /api/v1/auth/google/login` & `/callback` | Enabled when `AUTH_MODE=prod`. Runs OAuth 2.0 Authorization Code + PKCE flow, verifies Google ID token, upserts user, and sets HTTP-only cookie. | Public (Prod only) |
@@ -518,6 +519,12 @@ FastAPI exposes versioned JSON endpoints under `/api/v1` and a live SSE stream f
 | `GET /api/v1/audits/{run_id}/stream` | Server-Sent Events (SSE) stream relaying real-time per-claim verdicts, cache hits, and LangFuse trace URLs from RabbitMQ. | Owner |
 | `GET /api/v1/audits/{run_id}/report` | Returns full claim audit results, unified LaTeX patches, and linked Neo4j subgraph JSON. | Owner |
 | `PATCH /api/v1/patches/{patch_id}` | Marks a suggested revision patch `ACCEPTED` or `DISMISSED` and optionally writes a suppression rule into `author_memories`. | Owner |
+
+**Error model.** Every failed request returns RFC 9457 problem details with the media type `application/problem+json`: `type` (always `about:blank`), `title` (the HTTP reason phrase), `status`, `code` (a stable, machine-readable string such as `not_found` or `validation_failed`, which the frontend branches on) and an optional human-readable `detail`. A `422` adds `errors`, a list of `{loc, message, type}` per invalid field, without echoing the rejected input. A `500` carries no detail; the exception is logged. Application code raises subclasses of `AppError` (`NotFoundError`, `ForbiddenError`, …) rather than `HTTPException` (`backend/app/api/errors.py`).
+
+**CORS.** The browser origins allowed to call the API are listed in `CORS_ORIGINS` (comma-separated, default `http://localhost:5173`). Credentials are allowed because the session lives in cookies, so `*` is rejected at startup.
+
+**Settings.** The API reads its settings from environment variables only (`backend/app/settings.py`) and validates them when the application is created, so an invalid configuration stops `uvicorn` before it serves a request.
 
 ### 7.2 RabbitMQ Topology & Worker Guarantees
 
@@ -543,7 +550,7 @@ Authentication uses a clean **Strategy Pattern** controlled by `AUTH_MODE` (`dev
 | **Login Mechanism** | Simple email + password form (Argon2id hashed in PostgreSQL) + optional seeded demo account (`researcher@citeguard.local`). | Google OAuth 2.0 / OIDC (Authorization Code Flow with PKCE + signed `state` & `nonce` cookies via `Authlib`). |
 | **Route Registration** | `/auth/dev/login` and `/auth/dev/register` registered; Google OAuth routes disabled. | `/auth/google/login` and `/auth/google/callback` registered; dev login routes return `404` (never mounted in FastAPI router). |
 | **User Provisioning** | Local seed script or dev signup endpoint. | Just-In-Time (JIT) provisioning keyed on verified Google `sub` claim (`email_verified == true` enforced). |
-| **Production Safety Gate** | App startup asserts `ENVIRONMENT != "production"` if `AUTH_MODE == "dev"` (fail-closed startup check). | Requires `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and 256-bit `JWT_SECRET_KEY`. |
+| **Production Safety Gate** | App startup asserts `ENVIRONMENT != "production"` if `AUTH_MODE == "dev"` (fail-closed startup check). `ENVIRONMENT` accepts only `development` and `production`, so a misspelt value stops startup instead of disabling the check. | Requires `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and 256-bit `JWT_SECRET_KEY` (at least 32 bytes). An empty variable counts as missing. |
 
 Authorization is enforced on every FastAPI dependency (`require_project_owner`) so users can only access thesis files, Neo4j workspaces, and audit traces belonging to projects they own.
 
@@ -868,6 +875,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8000/api/v1/auth/google/callback}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
