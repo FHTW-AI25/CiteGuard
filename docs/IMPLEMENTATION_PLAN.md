@@ -26,7 +26,7 @@ The group has four people, so there are four tracks with one owner each. The **O
 | **A — Platform** | Cahya Wirawan (`cahya-wirawan`) | Compose stack, migrations, FastAPI, auth, RabbitMQ, PDF parsing and chunking, tracing, releases. |
 | **B — Retrieval and tools** | `nigorita` | The three MCP servers, the knowledge graph (LightRAG and Neo4j), hybrid search, the patch agent, the injection suite. |
 | **C — Agents** | `philippchn` | Shared schemas, the ADK workflow, agents and function nodes, both memory types, the ablation runner and benchmark runs. |
-| **D — Frontend** | _name_ | The React workbench, CI, and the benchmark dataset in weeks 1 and 2. |
+| **D — Frontend** | `LWW1206` | The React workbench, CI, and the benchmark dataset in weeks 1 and 2. |
 
 Evaluation is not a separate track. Its tasks are spread across the owners according to who knows the component: D builds the dataset while the frontend has little to integrate with, C writes the runner because C built the ablation switches, and B owns the injection suite because B owns what reads the PDFs.
 
@@ -78,7 +78,7 @@ Decisions and access that block the first tasks. The three design decisions have
 | P-02 | Decide LangFuse self-hosted (five containers) or LangFuse Cloud. **Decided: LangFuse Cloud, EU region, Hobby plan with an upgrade to Core when needed.** [ADR 0002](adr/0002-langfuse-deployment.md) |
 | P-03 | Decide the PDF parsing libraries, given that PyMuPDF is AGPL. **Decided: Docling for structure and pdfplumber for hidden-text detection; no PyMuPDF.** [ADR 0003](adr/0003-pdf-parsing-libraries.md) |
 | P-04 | Issue one LiteLLM server key per member and apply the server settings and checks listed in [ADR 0001](adr/0001-llm-model-selection.md); create the Google OAuth client for `AUTH_MODE=prod`; optionally request a Semantic Scholar key. |
-| P-05 | Agree which person owns each of the four tracks and fill in the names in [Tracks](#tracks). |
+| P-05 | Agree which person owns each of the four tracks and fill in the names in [Tracks](#tracks). **Decided: A `cahya-wirawan`, B `nigorita`, C `philippchn`, D `LWW1206`.** |
 | P-06 | Pick the sample thesis chapter and its bibliography used for development and demos (10 to 15 open-access papers). |
 
 ## Week 1 — Foundation and data plane
