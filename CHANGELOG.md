@@ -8,6 +8,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- Frontend scaffold: Tailwind v4 with the "Editorial Scholarly Studio" design tokens (light and dark, starting from the system setting with a manual toggle that is remembered), self-hosted Inter, Newsreader and JetBrains Mono fonts, shadcn/ui-style components, routing, React Query, an API client, a login page and a project list. Run `pnpm dev` in `frontend/`; `/api` is proxied to `http://localhost:8000`.
 - Continuous integration on every pull request and push to `main`: Python lint, format check, strict type check with mypy and tests; frontend type check, tests and build; and a check that `CHANGELOG.md` changed, which the `skip-changelog` label overrides.
 - Repository scaffold: a uv workspace with the `backend` and three MCP server packages, a Vite, React and TypeScript frontend managed with pnpm, `ruff`, `pytest` and `vitest` with one smoke test each, `.env.example` and a root `.dockerignore`. Every package reads its version from `VERSION`.
 - Agent instructions (`AGENTS.md`) for AI coding tools, with `CLAUDE.md` importing it so that every harness reads the same file.
