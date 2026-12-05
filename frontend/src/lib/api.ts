@@ -1,5 +1,4 @@
-// Thin client for the FastAPI backend (TDD 5). Auth is an HTTP-only cookie,
-// so every request sends credentials and no token is handled here.
+// Auth is an HTTP-only cookie, so requests send credentials and no token is handled here.
 
 export class ApiError extends Error {
   readonly status: number;
@@ -33,6 +32,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ email, password }),
     }),
+  // GET /projects is not in the TDD API table yet; this shape is an assumption.
   listProjects: () => request<Project[]>("/projects"),
   createProject: (name: string) =>
     request<Project>("/projects", { method: "POST", body: JSON.stringify({ name }) }),
