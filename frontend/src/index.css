@@ -23,21 +23,21 @@
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-canvas: #111318;
-    --color-card: #1a1d24;
-    --color-line: #2c303a;
-    --color-ink: #f0ebe3;
-    --color-muted: #a8a29e;
-    --color-accent: #f0ebe3;
-    --color-accent-ink: #111318;
+/* The "dark" class is set on <html> by src/lib/theme.ts. */
+.dark {
+  color-scheme: dark;
+  --color-canvas: #111318;
+  --color-card: #1a1d24;
+  --color-line: #2c303a;
+  --color-ink: #f0ebe3;
+  --color-muted: #a8a29e;
+  --color-accent: #f0ebe3;
+  --color-accent-ink: #111318;
 
-    --color-supported: #34d399;
-    --color-partial: #fbbf24;
-    --color-contradicted: #e08a7a;
-    --color-not-found: #94a3b8;
-  }
+  --color-supported: #34d399;
+  --color-partial: #fbbf24;
+  --color-contradicted: #e08a7a;
+  --color-not-found: #94a3b8;
 }
 
 body {
