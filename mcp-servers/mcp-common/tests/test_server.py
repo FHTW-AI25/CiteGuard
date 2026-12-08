@@ -1,6 +1,7 @@
 import pytest
-from mcp_common.server import create_server
 from starlette.testclient import TestClient
+
+from mcp_common.server import create_server
 
 
 def test_server_requires_token(monkeypatch: pytest.MonkeyPatch) -> None:
