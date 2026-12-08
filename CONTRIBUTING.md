@@ -66,6 +66,7 @@ Checklist before asking for review (GitHub pre-fills it from `.github/PULL_REQUE
 - Review within one working day. If you cannot, say so, so the author can ask someone else.
 - Reviewers check that the change is correct, tested and matches the TDD. Style is the linter's job.
 - The author merges, after approval and green CI, using **squash and merge**. Delete the branch afterwards.
+- Squash and merge is the only merge method the repository allows; merge commits and rebase merging are switched off. The squash commit takes the pull request title as its subject, with GitHub appending the number (`W2-04: add hybrid chunk search (#71)`), and the pull request description as its body. Keep the description fit to stay in the history of `main`, and edit the title or message in the merge dialog if it needs a final touch.
 
 ### Changes that need more than one reviewer
 
