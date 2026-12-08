@@ -31,7 +31,7 @@ Related documents:
 - Branch names start with the task ID in lower case, followed by a few words: `w2-04-chunk-search`. For work without a task ID use `fix/…` or `docs/…`.
 - Keep branches short-lived. Rebase on `main` at least daily. A branch open for more than three days is a sign the task should be split.
 
-Until the scaffold task W1-01 is merged, the repository holds documentation only and direct commits to `main` have been the practice. From W1-01 onward the rule above applies, and `main` is protected on GitHub (one approval and green CI required).
+`main` is protected on GitHub. A pull request can be merged only with one approval from another member, no unresolved review conversations, and the `Python`, `Frontend` and `Changelog` CI jobs passing. A new push to the branch dismisses earlier approvals. Force pushes to `main` are blocked. Repository admins can bypass these rules; that is for emergencies, not for routine merges.
 
 ## Commits
 
