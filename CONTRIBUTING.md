@@ -144,7 +144,15 @@ These commands were run on the scaffold in task W1-01. Notes:
 
 The compose stack contains the data services only (PostgreSQL, Neo4j, RabbitMQ). Each later task adds its own service to `docker-compose.yml`, following TDD §11.3. PostgreSQL is reachable from the host at `127.0.0.1:15432`; if that port is taken, set `POSTGRES_HOST_PORT` in `.env`.
 
-Not available yet, and added by a later task: database migrations (`uv run alembic upgrade head` in `backend/`, from W1-05).
+Database migrations run against the compose PostgreSQL by default, or against `DATABASE_URL` when it is set:
+
+```bash
+uv run alembic -c backend/alembic.ini upgrade head     # or: cd backend && uv run alembic upgrade head
+uv run alembic -c backend/alembic.ini downgrade base
+uv run alembic -c backend/alembic.ini revision --rev-id 0002 -m "add users"
+```
+
+Revision IDs are sequential four-digit numbers given with `--rev-id`. The migration tests create and drop their own temporary databases, so they never touch your development data. Without a reachable PostgreSQL they are skipped locally; CI runs them against a PostgreSQL service.
 
 ## Code rules specific to this project
 
