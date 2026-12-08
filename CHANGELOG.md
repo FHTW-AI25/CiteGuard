@@ -16,6 +16,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Evaluation protocol (`docs/EVALUATION.md`) defining the benchmark construction, labelling rules, metric definitions, ablation profiles, injection suite and reporting rules.
 - Implementation plan (`docs/IMPLEMENTATION_PLAN.md`) with per-week tasks, dependencies, milestones, cut order and risks.
 - Pull request template (`.github/PULL_REQUEST_TEMPLATE.md`) with the review checklist from the contributing guide.
+- Shared MCP server infrastructure (`mcp-common`) with bearer token authentication, a health endpoint, Streamable HTTP transport, automated tests, and non-root Docker images for all three MCP servers.
 
 ### Changed
 

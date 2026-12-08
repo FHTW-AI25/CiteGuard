@@ -672,6 +672,7 @@ COPY backend/pyproject.toml backend/
 COPY mcp-servers/latex-mcp/pyproject.toml mcp-servers/latex-mcp/
 COPY mcp-servers/corpus-rag-mcp/pyproject.toml mcp-servers/corpus-rag-mcp/
 COPY mcp-servers/academic-search-mcp/pyproject.toml mcp-servers/academic-search-mcp/
+COPY mcp-servers/mcp-common/pyproject.toml mcp-servers/mcp-common/
 # Empty for the API and the audit worker. The ingest worker is built with
 # UV_EXTRAS="--extra ingest", which adds Docling and pdfplumber (ADR 0003).
 ARG UV_EXTRAS=""
