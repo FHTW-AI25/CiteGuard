@@ -1,10 +1,14 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "./App";
+import { LoginPage } from "./pages/LoginPage";
+import { ProjectsPage } from "./pages/ProjectsPage";
 
 afterEach(() => {
   cleanup();
@@ -37,4 +41,35 @@ test("the theme toggle switches the dark class on the page", async () => {
   fireEvent.click(screen.getByRole("button", { name: /switch to (dark|light) mode/i }));
 
   expect(document.documentElement.classList.contains("dark")).toBe(!before);
+});
+
+test("signing in drops another user's cached projects", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["projects"], [{ id: "p1", name: "Alice draft" }]);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/auth/dev/login")) return new Response("{}", { status: 200 });
+      // Never resolves, so whatever the list shows can only have come from the cache.
+      return new Promise<Response>(() => {});
+    }),
+  );
+
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/login"]}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/projects" element={<ProjectsPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "bob@example.com" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+  expect(await screen.findByText("Loading…")).toBeDefined();
+  expect(screen.queryByText("Alice draft")).toBeNull();
 });

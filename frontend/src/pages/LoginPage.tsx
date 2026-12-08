@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -10,11 +10,17 @@ import { api } from "@/lib/api";
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const login = useMutation({
     mutationFn: () => api.login(email, password),
-    onSuccess: () => navigate("/projects"),
+    onSuccess: () => {
+      // The cache outlives a sign-in, so without this the previous user's data
+      // is served from it until the new request resolves.
+      queryClient.clear();
+      navigate("/projects");
+    },
   });
 
   function submit(event: FormEvent) {
