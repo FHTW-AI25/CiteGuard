@@ -602,11 +602,11 @@ Academic PDFs and external web abstracts are untrusted inputs. CiteGuard enforce
 All FastAPI requests, RabbitMQ message handoffs (propagating W3C `traceparent` headers inside AMQP message properties), ADK workflow spans, and FastMCP tool calls share one unified trace ID exported to **LangFuse**:
 
 ```python
-from langfuse import get_client
+from langfuse import Langfuse
 from openinference.instrumentation.google_adk import GoogleADKInstrumentor
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
-langfuse = get_client()
+langfuse = Langfuse(public_key=public_key, secret_key=secret_key, base_url=langfuse_host)
 assert langfuse.auth_check(), "LangFuse OTel configuration failed"
 
 GoogleADKInstrumentor().instrument()
@@ -614,6 +614,8 @@ FastAPIInstrumentor.instrument_app(app)
 ```
 
 **Deployment.** Traces go to **LangFuse Cloud in the EU region** (`https://cloud.langfuse.com`), not to a self-hosted server ([ADR 0002](adr/0002-langfuse-deployment.md)). The services read `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`. The group shares one LangFuse project, and its keys live only in each member's `.env`.
+
+W1-04 provides a [standalone smoke check](../README.md#langfuse-smoke-check) with the pinned Python SDK. It passes `LANGFUSE_HOST` explicitly as `base_url` and skips initialization if either key is absent. The service instrumentation shown above is W3-02.
 
 * **Tracing is optional at start-up.** The snippet above runs only when both keys are set. Without them the service logs a warning and starts with tracing disabled, so CI and offline work need no LangFuse account. With keys set, a failed `auth_check()` still stops the service, because a benchmark run without traces has no token or latency data.
 * **Trace content leaves the machine.** Spans carry thesis sentences, retrieved excerpts and model outputs. Unpublished drafts are audited with the keys unset unless their author agrees to cloud tracing.
