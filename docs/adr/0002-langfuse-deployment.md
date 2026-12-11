@@ -75,7 +75,7 @@ The group chose LangFuse Cloud. The proposal had recommended self-hosting (optio
 - **Trace content leaves our machines.** Spans contain thesis sentences, retrieved paper excerpts and model outputs, and they are stored by LangFuse in the EU. The benchmark uses published papers and text written for the benchmark, so this is acceptable for the project. An unpublished thesis draft should be audited with tracing switched off, or only with its author's agreement.
 - **The quota is a real constraint.** The estimate above says the full evaluation does not fit into 50,000 units. An upgrade to Core for the month of the benchmark runs (29 USD) should be expected and budgeted, unless measurement after the first real traces shows a much lower unit count per claim.
 - **If the Hobby quota runs out mid-run**, traces for the rest of that run may be missing, and the evaluation protocol reads tokens and latency from traces. Check the usage page before each benchmark session, and do not start a run that the remaining quota cannot hold.
-- **Two seats for four people** while on Hobby. The group decides who holds them; the others see traces through exports or screen sharing until the upgrade.
+- **Two seats for four people** while on Hobby. The designated seat holders are Philipp (GitHub `philippchn`) and `LWW1206`. The other members can view traces through exports or screen sharing.
 - **Thirty days of data access** on Hobby. Traces from week 1 are gone before the report is written, so anything worth keeping is exported when it is produced.
 - Tracing and development need an internet connection. The worker already needs one for the model API.
 - Trace links in the report work for readers who are given access to the project, which a self-hosted instance could not offer.
@@ -87,7 +87,8 @@ These were open when the decision was taken and are part of task W1-04:
 - [x] The pinned [Python SDK 5.3.0](https://pypi.org/project/langfuse/5.3.0/) reads `LANGFUSE_BASE_URL` before its legacy fallback `LANGFUSE_HOST`. CiteGuard passes its `LANGFUSE_HOST` setting explicitly as `base_url`, defaulting to `https://cloud.langfuse.com`.
 - [ ] Run the [LangFuse smoke check](../../README.md#langfuse-smoke-check) locally and from the backend image, and confirm both trace IDs appear in the shared EU project.
 - [ ] After the first real audit (W3-02), count the units for one claim and redo the usage estimate above.
-- [ ] Decide which two members hold the Hobby seats.
+- [x] Designate Philipp (`philippchn`) and `LWW1206` as the two Hobby seat holders.
+- [ ] Confirm LangFuse Cloud access for both designated seat holders.
 
 ## Changes made on acceptance
 
