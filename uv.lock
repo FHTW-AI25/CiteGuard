@@ -1,11 +1,12 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.12.*"
 
 [manifest]
 members = [
     "academic-search-mcp",
     "citeguard-backend",
+    "citeguard-contracts",
     "corpus-rag-mcp",
     "latex-mcp",
     "mcp-common",
@@ -23,11 +24,15 @@ dev = [
 name = "academic-search-mcp"
 source = { editable = "mcp-servers/academic-search-mcp" }
 dependencies = [
+    { name = "citeguard-contracts" },
     { name = "mcp-common" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "mcp-common", editable = "mcp-servers/mcp-common" }]
+requires-dist = [
+    { name = "citeguard-contracts", editable = "contracts" },
+    { name = "mcp-common", editable = "mcp-servers/mcp-common" },
+]
 
 [[package]]
 name = "aiofile"
@@ -193,6 +198,7 @@ wheels = [
 name = "citeguard-backend"
 source = { editable = "backend" }
 dependencies = [
+    { name = "citeguard-contracts" },
     { name = "fastapi" },
     { name = "pydantic-settings" },
     { name = "uvicorn", extra = ["standard"] },
@@ -200,10 +206,21 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "citeguard-contracts", editable = "contracts" },
     { name = "fastapi", specifier = ">=0.165.0" },
     { name = "pydantic-settings", specifier = ">=2.16.3" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55.0" },
 ]
+
+[[package]]
+name = "citeguard-contracts"
+source = { editable = "contracts" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.14" }]
 
 [[package]]
 name = "click"
@@ -227,11 +244,15 @@ wheels = [
 name = "corpus-rag-mcp"
 source = { editable = "mcp-servers/corpus-rag-mcp" }
 dependencies = [
+    { name = "citeguard-contracts" },
     { name = "mcp-common" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "mcp-common", editable = "mcp-servers/mcp-common" }]
+requires-dist = [
+    { name = "citeguard-contracts", editable = "contracts" },
+    { name = "mcp-common", editable = "mcp-servers/mcp-common" },
+]
 
 [[package]]
 name = "cryptography"
@@ -594,11 +615,15 @@ wheels = [
 name = "latex-mcp"
 source = { editable = "mcp-servers/latex-mcp" }
 dependencies = [
+    { name = "citeguard-contracts" },
     { name = "mcp-common" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "mcp-common", editable = "mcp-servers/mcp-common" }]
+requires-dist = [
+    { name = "citeguard-contracts", editable = "contracts" },
+    { name = "mcp-common", editable = "mcp-servers/mcp-common" },
+]
 
 [[package]]
 name = "librt"

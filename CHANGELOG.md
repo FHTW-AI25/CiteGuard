@@ -8,6 +8,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- Shared Pydantic contracts for audit claims and grounded verdicts, MCP tool results, and RabbitMQ and SSE progress events.
+
 - FastAPI skeleton for the backend API: settings validated at startup, `GET /api/v1/health`, RFC 9457 problem-details error responses with a stable `code`, and CORS for the origins in the new `CORS_ORIGINS` variable. The API refuses to start with `AUTH_MODE=dev` and `ENVIRONMENT=production`, with an unknown `ENVIRONMENT` value, and with `AUTH_MODE=prod` unless the Google client settings and a `JWT_SECRET_KEY` of at least 32 bytes are set.
 - Continuous integration on every pull request and push to `main`: Python lint, format check, strict type check with mypy and tests; frontend type check, tests and build; and a check that `CHANGELOG.md` changed, which the `skip-changelog` label overrides.
 - Repository scaffold: a uv workspace with the `backend` and three MCP server packages, a Vite, React and TypeScript frontend managed with pnpm, `ruff`, `pytest` and `vitest` with one smoke test each, `.env.example` and a root `.dockerignore`. Every package reads its version from `VERSION`.

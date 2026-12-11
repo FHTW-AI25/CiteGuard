@@ -1,0 +1,20 @@
+[project]
+name = "citeguard-contracts"
+description = "Shared wire contracts for CiteGuard agents, MCP tools, and audit events."
+requires-python = ">=3.12,<3.13"
+dynamic = ["version"]
+dependencies = ["pydantic>=2.14"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "../VERSION"
+pattern = "^(?P<version>\\S+)"
+
+[tool.hatch.build.targets.wheel]
+packages = ["citeguard_contracts"]
+
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "../VERSION" }]

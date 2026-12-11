@@ -4,6 +4,7 @@ description = "CiteGuard API, audit worker and ingest worker."
 requires-python = ">=3.12,<3.13"
 dynamic = ["version"]
 dependencies = [
+    "citeguard-contracts",
     "fastapi>=0.165.0",
     "pydantic-settings>=2.16.3",
     "uvicorn[standard]>=0.55.0",
@@ -25,3 +26,6 @@ packages = ["app"]
 # reaches the installed package on the next `uv sync`.
 [tool.uv]
 cache-keys = [{ file = "pyproject.toml" }, { file = "../VERSION" }]
+
+[tool.uv.sources]
+citeguard-contracts = { workspace = true }
