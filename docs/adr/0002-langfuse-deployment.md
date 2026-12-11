@@ -84,9 +84,9 @@ The group chose LangFuse Cloud. The proposal had recommended self-hosting (optio
 
 These were open when the decision was taken and are part of task W1-04:
 
-- [ ] Confirm the environment variable the pinned Python SDK reads for the endpoint. LangFuse's pages name both `LANGFUSE_HOST` and `LANGFUSE_BASE_URL`.
-- [ ] Send a test trace from a script and from inside a container, and confirm it appears in the EU project.
-- [ ] After the first real audit, count the units for one claim and redo the usage estimate above.
+- [x] The pinned [Python SDK 5.3.0](https://pypi.org/project/langfuse/5.3.0/) reads `LANGFUSE_BASE_URL` before its legacy fallback `LANGFUSE_HOST`. CiteGuard passes its `LANGFUSE_HOST` setting explicitly as `base_url`, defaulting to `https://cloud.langfuse.com`.
+- [ ] Run the [LangFuse smoke check](../../README.md#langfuse-smoke-check) locally and from the backend image, and confirm both trace IDs appear in the shared EU project.
+- [ ] After the first real audit (W3-02), count the units for one claim and redo the usage estimate above.
 - [ ] Decide which two members hold the Hobby seats.
 
 ## Changes made on acceptance

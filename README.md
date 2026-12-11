@@ -282,12 +282,32 @@ Environment variables, listed with comments in [`.env.example`](.env.example):
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Google login in `prod` mode |
 | `POSTGRES_PASSWORD`, `NEO4J_PASSWORD`, `RABBITMQ_USER`, `RABBITMQ_PASS` | Data services |
 | `LATEX_MCP_TOKEN`, `CORPUS_MCP_TOKEN`, `ACADEMIC_MCP_TOKEN` | Service-to-service auth |
-| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Trace export to LangFuse Cloud (optional; tracing is off when they are empty) |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Trace export to LangFuse Cloud (optional; tracing is off when either key is missing or empty) |
 | `LANGFUSE_HOST` | LangFuse endpoint, by default the EU cloud `https://cloud.langfuse.com` |
 | `LIGHTRAG_DB_PASSWORD` | The LightRAG database role |
 | `SEMANTIC_SCHOLAR_API_KEY`, `OPENALEX_MAILTO` | External scholarly APIs (optional) |
 
 The compose file in the TDD ships development defaults for most of these. Replace every one of them before any non-local deployment.
+
+### LangFuse smoke check
+
+The project owner sets up a Hobby organisation and a single shared CiteGuard project in [LangFuse Cloud (EU)](https://cloud.langfuse.com). The owner generates the project keys in the project settings and shares them privately with each team member. Store both keys in your git-ignored `.env`. `LANGFUSE_HOST` can stay empty to use the EU endpoint.
+
+Run the check locally and from the backend image:
+
+```bash
+uv run --locked --package citeguard-backend --env-file .env python -m app.langfuse_smoke
+docker build -f backend/Dockerfile -t citeguard-backend .
+uv run --no-sync --env-file .env docker run --rm -e LANGFUSE_HOST -e LANGFUSE_PUBLIC_KEY -e LANGFUSE_SECRET_KEY citeguard-backend python -m app.langfuse_smoke
+```
+
+For each run, look up the printed trace ID in the shared project and confirm that it contains `citeguard.langfuse_smoke`. The span contains synthetic data only.
+
+Run the same module without passing credentials to confirm it prints a skip message and exits successfully with networking disabled:
+
+```bash
+docker run --rm --network none citeguard-backend python -m app.langfuse_smoke
+```
 
 ## Evaluation
 
