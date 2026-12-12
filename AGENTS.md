@@ -4,7 +4,7 @@ This file gives AI coding agents the context they need to work in this repositor
 
 ## Repository state
 
-The repository holds the design documents and a **scaffold**: a uv workspace with four Python packages (`backend/` and three MCP servers), a Vite and React frontend, and their tooling. The backend has the FastAPI skeleton (`app/main.py`, `app/settings.py`, `app/api/`); the other packages contain only a placeholder and a smoke test. No feature is implemented yet, and there is no `docker-compose.yml` and no database migration yet. CI (`.github/workflows/ci.yml`) runs the commands below on every pull request.
+The repository holds the design documents and a **scaffold**: a uv workspace with four Python packages (`backend/` and three MCP servers), a Vite and React frontend, and their tooling. The backend has the FastAPI skeleton (`app/main.py`, `app/settings.py`, `app/api/`); the other packages contain only a placeholder and a smoke test. `docker-compose.yml` starts the data services (PostgreSQL 18 with pgvector, Neo4j 5.26 with APOC, RabbitMQ 4.4); the application services are added by later tasks. No feature is implemented yet, and there is no database migration yet. CI (`.github/workflows/ci.yml`) runs the commands below on every pull request.
 
 ## Commands
 
@@ -19,6 +19,9 @@ uv run ruff format                                  # format
 uv run mypy                                         # type-check (strict)
 uv add --package citeguard-backend <name>           # add a dependency to one project
 
+docker compose up -d --wait                         # data services, waits for health checks
+docker compose down                                 # stop (--volumes also deletes the data)
+
 cd frontend
 corepack pnpm install                               # install
 corepack pnpm test                                  # vitest, single run
@@ -32,6 +35,7 @@ corepack pnpm build                                 # production build
 - Mark a test that calls a real model or external API with `@pytest.mark.live`; CI runs `pytest -m "not live"`.
 - mypy runs in strict mode over every member. A new workspace member is added to `mypy_path` in the root `pyproject.toml` and gets a `py.typed` marker.
 - CI fails a pull request that does not change `CHANGELOG.md`, unless it has the `skip-changelog` label.
+- From the host, PostgreSQL is at `127.0.0.1:15432` (`POSTGRES_HOST_PORT`), not 5432. Inside the compose network it is `postgres:5432`. All published ports bind to `127.0.0.1`.
 - When a new environment variable is added, add it to `.env.example`, the compose file in TDD §11.3 and the README table.
 - API settings are fields of `app.settings.Settings`, read from the environment only (no `.env` file). Route errors are raised as `AppError` subclasses from `app.api.errors`, never as `HTTPException`, so that every error body is RFC 9457 problem details with a `code` (TDD §7.1). Routes go under the `/api/v1` router in `app/main.py`.
 

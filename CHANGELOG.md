@@ -10,6 +10,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 - FastAPI skeleton for the backend API: settings validated at startup, `GET /api/v1/health`, RFC 9457 problem-details error responses with a stable `code`, and CORS for the origins in the new `CORS_ORIGINS` variable. The API refuses to start with `AUTH_MODE=dev` and `ENVIRONMENT=production`, with an unknown `ENVIRONMENT` value, and with `AUTH_MODE=prod` unless the Google client settings and a `JWT_SECRET_KEY` of at least 32 bytes are set.
 - Continuous integration on every pull request and push to `main`: Python lint, format check, strict type check with mypy and tests; frontend type check, tests and build; and a check that `CHANGELOG.md` changed, which the `skip-changelog` label overrides.
+- `docker-compose.yml` with the data services: PostgreSQL 18 with pgvector, Neo4j 5.26 with APOC and RabbitMQ 4.4, each with a health check, on the `internal` network. Ports are bound to `127.0.0.1`, and PostgreSQL is published on host port 15432 (`POSTGRES_HOST_PORT`). A CI workflow starts the stack and waits for it to be healthy whenever the file changes.
 - Repository scaffold: a uv workspace with the `backend` and three MCP server packages, a Vite, React and TypeScript frontend managed with pnpm, `ruff`, `pytest` and `vitest` with one smoke test each, `.env.example` and a root `.dockerignore`. Every package reads its version from `VERSION`.
 - Agent instructions (`AGENTS.md`) for AI coding tools, with `CLAUDE.md` importing it so that every harness reads the same file.
 - Architecture decision records (`docs/adr/`) with a process and template, and three proposed records: model selection (0001), LangFuse deployment (0002) and PDF parsing libraries (0003).
@@ -21,6 +22,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 
+- TDD §11.3: RabbitMQ 4.4 instead of 4.0, published ports bound to `127.0.0.1`, PostgreSQL published on host port 15432, and start periods for the Neo4j and RabbitMQ health checks.
 - Technical Design Document baseline v1.6: the Python projects form one uv workspace with a single lock file, and every image is built with the repository root as its build context. The Dockerfile templates and the `build` entries of the compose file changed accordingly.
 - **New models, all served by the group's LiteLLM server, replace Gemini** (ADR 0001 accepted, TDD baseline v1.5). The fast tier is `gpt-6-luna`, the strong tier `gpt-6.1-terra`, and embeddings come from `bge-m3`, so vector columns are `vector(1024)` instead of `vector(768)`. `LITELLM_BASE_URL` and `LITELLM_API_KEY` replace `GOOGLE_API_KEY`, and `MODEL_FAST`, `MODEL_STRONG` and `MODEL_EMBEDDING` are new.
 - **Docling and pdfplumber are the PDF parsing libraries; PyMuPDF is dropped** because of its AGPL licence (ADR 0003 accepted, TDD baseline v1.4). Hidden PDF text is removed at ingestion by a pdfplumber-based visibility check, and the ingest worker gets its own image variant with an `ingest` dependency extra.
