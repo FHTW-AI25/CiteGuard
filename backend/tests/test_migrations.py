@@ -181,3 +181,257 @@ def test_downgrade_keeps_role_used_by_another_database(make_database: Any) -> No
     # The other database still has its lightrag schema, owned by the role,
     # and the role can still log in there.
     asyncio.run(_execute(_lightrag_url(other), "CREATE TABLE probe (id int)"))
+
+
+# --- 0002: application tables ------------------------------------------------
+
+APP_TABLES = {
+    "users",
+    "projects",
+    "thesis_files",
+    "papers",
+    "paper_chunks",
+    "audit_runs",
+    "claim_audits",
+    "revision_patches",
+    "verified_claim_cache",
+    "author_memories",
+}
+
+SHA_A = "a" * 64
+SHA_B = "b" * 64
+
+
+def _vector(value: float = 0.1, dimensions: int = 1024) -> str:
+    """A pgvector literal; cast with ``::vector`` in the query."""
+    return "[" + ",".join([str(value)] * dimensions) + "]"
+
+
+async def _seed(conn: asyncpg.Connection) -> dict[str, uuid.UUID]:
+    """Insert one row into every application table, relying on server defaults for ids."""
+    ids: dict[str, uuid.UUID] = {}
+    ids["user"] = await conn.fetchval(
+        "INSERT INTO users (email, auth_provider, password_hash)"
+        " VALUES ('a@example.org', 'dev_local', 'argon2-hash') RETURNING id"
+    )
+    ids["project"] = await conn.fetchval(
+        "INSERT INTO projects (owner_id, title, lightrag_workspace)"
+        " VALUES ($1, 'Thesis', 'ws-1') RETURNING id",
+        ids["user"],
+    )
+    ids["file"] = await conn.fetchval(
+        "INSERT INTO thesis_files (project_id, relative_path, file_sha256, content_type)"
+        " VALUES ($1, 'chapters/related.tex', $2, 'tex') RETURNING id",
+        ids["project"],
+        SHA_A,
+    )
+    ids["paper"] = await conn.fetchval(
+        "INSERT INTO papers (project_id, cite_key, doc_sha256) VALUES ($1, 'smith2020', $2)"
+        " RETURNING id",
+        ids["project"],
+        SHA_B,
+    )
+    ids["chunk"] = await conn.fetchval(
+        "INSERT INTO paper_chunks (paper_id, page_number, chunk_index, content, embedding)"
+        " VALUES ($1, 4, 0, 'Accuracy reached 91.8% on ImageNet.', $2::vector) RETURNING id",
+        ids["paper"],
+        _vector(),
+    )
+    ids["run"] = await conn.fetchval(
+        "INSERT INTO audit_runs (project_id, triggered_by, thesis_file_id)"
+        " VALUES ($1, $2, $3) RETURNING id",
+        ids["project"],
+        ids["user"],
+        ids["file"],
+    )
+    ids["claim"] = await conn.fetchval(
+        "INSERT INTO claim_audits (audit_run_id, claim_text, claim_fingerprint, cite_key,"
+        " line_start, line_end, status, exact_source_quote, page_number, confidence,"
+        " verdict_payload)"
+        " VALUES ($1, 'Accuracy is 94.2%.', $2, 'smith2020', 12, 12, 'CONTRADICTED',"
+        " 'Accuracy reached 91.8%', 4, 0.9, '{}') RETURNING id",
+        ids["run"],
+        SHA_A,
+    )
+    ids["patch"] = await conn.fetchval(
+        "INSERT INTO revision_patches (claim_audit_id, unified_diff)"
+        " VALUES ($1, '--- a') RETURNING id",
+        ids["claim"],
+    )
+    ids["cache"] = await conn.fetchval(
+        "INSERT INTO verified_claim_cache (project_id, claim_fingerprint, doc_sha256,"
+        " cached_verdict) VALUES ($1, $2, $3, '{}') RETURNING id",
+        ids["project"],
+        SHA_A,
+        SHA_B,
+    )
+    ids["memory"] = await conn.fetchval(
+        "INSERT INTO author_memories (project_id, user_id, memory_type, content, embedding)"
+        " VALUES ($1, $2, 'SUPPRESSION', 'Ignore claims in the abstract.', $3::vector)"
+        " RETURNING id",
+        ids["project"],
+        ids["user"],
+        _vector(),
+    )
+    return ids
+
+
+@pytest.fixture
+def migrated(make_database: Any) -> URL:
+    url: URL = make_database()
+    _alembic(url, "upgrade", "head")
+    return url
+
+
+def _run(url: URL, body: Any) -> Any:
+    """Run ``body(conn)`` on one connection to ``url``."""
+
+    async def go() -> Any:
+        conn = await asyncpg.connect(_dsn(url))
+        try:
+            return await body(conn)
+        finally:
+            await conn.close()
+
+    return asyncio.run(go())
+
+
+def test_every_table_has_uuidv7_id_and_created_at(migrated: URL) -> None:
+    rows = asyncio.run(
+        _fetch(
+            migrated,
+            "SELECT table_name, column_name, column_default, is_nullable"
+            " FROM information_schema.columns"
+            " WHERE table_schema = 'public' AND column_name IN ('id', 'created_at')",
+        )
+    )
+    columns = {(r["table_name"], r["column_name"]): r for r in rows}
+    tables = {table for table, _ in columns} - {"alembic_version"}
+    assert tables == APP_TABLES
+    for table in APP_TABLES:
+        assert columns[(table, "id")]["column_default"] == "uuidv7()"
+        assert columns[(table, "created_at")]["is_nullable"] == "NO"
+
+
+def test_rows_get_v7_ids_and_deleting_the_user_cascades(migrated: URL) -> None:
+    async def body(conn: asyncpg.Connection) -> None:
+        ids = await _seed(conn)
+        assert all(value.version == 7 for value in ids.values())
+
+        tsv = await conn.fetchval("SELECT content_tsv::text FROM paper_chunks")
+        assert "'91.8'" in tsv and "'imagenet'" in tsv
+
+        await conn.execute("DELETE FROM users")
+        for table in APP_TABLES:
+            assert await conn.fetchval(f"SELECT count(*) FROM {table}") == 0
+
+    _run(migrated, body)
+
+
+@pytest.mark.parametrize(
+    ("statement", "constraint"),
+    [
+        pytest.param(
+            "UPDATE claim_audits SET exact_source_quote = NULL",
+            "ck_claim_audits_grounding",
+            id="verdict-without-quote",
+        ),
+        pytest.param(
+            "UPDATE claim_audits SET status = 'SUPPORTED', page_number = NULL",
+            "ck_claim_audits_grounding",
+            id="verdict-without-page",
+        ),
+        pytest.param(
+            "UPDATE claim_audits SET confidence = 1.5",
+            "ck_claim_audits_confidence",
+            id="confidence-above-one",
+        ),
+        pytest.param(
+            "UPDATE claim_audits SET line_end = 11",
+            "ck_claim_audits_lines",
+            id="line-end-before-start",
+        ),
+        pytest.param(
+            "UPDATE users SET password_hash = NULL",
+            "ck_users_credentials",
+            id="dev-user-without-password",
+        ),
+        pytest.param(
+            "UPDATE users SET external_sub = 'google-sub'",
+            "ck_users_credentials",
+            id="dev-user-with-google-sub",
+        ),
+        pytest.param(
+            "UPDATE papers SET doc_sha256 = 'not-a-hash'",
+            "ck_papers_doc_sha256",
+            id="malformed-doc-sha256",
+        ),
+        pytest.param(
+            "UPDATE papers SET ingest_status = 'DONE'",
+            "ck_papers_ingest_status",
+            id="unknown-ingest-status",
+        ),
+        pytest.param(
+            "INSERT INTO verified_claim_cache (project_id, claim_fingerprint, doc_sha256,"
+            " cached_verdict) SELECT project_id, claim_fingerprint, doc_sha256, '{}'"
+            " FROM verified_claim_cache",
+            "uq_verified_claim_cache_project_id",
+            id="duplicate-fingerprint-in-project",
+        ),
+        pytest.param(
+            "INSERT INTO papers (project_id, cite_key, doc_sha256)"
+            f" SELECT project_id, cite_key, '{'c' * 64}' FROM papers",
+            "ix_papers_project_id_cite_key",
+            id="duplicate-cite-key-in-project",
+        ),
+    ],
+)
+def test_constraints_reject_invalid_rows(migrated: URL, statement: str, constraint: str) -> None:
+    async def body(conn: asyncpg.Connection) -> None:
+        await _seed(conn)
+        with pytest.raises(asyncpg.IntegrityConstraintViolationError) as error:
+            await conn.execute(statement)
+        assert error.value.as_dict().get("constraint_name") == constraint
+
+    _run(migrated, body)
+
+
+def test_not_found_verdict_needs_no_quote(migrated: URL) -> None:
+    async def body(conn: asyncpg.Connection) -> None:
+        await _seed(conn)
+        await conn.execute(
+            "UPDATE claim_audits SET status = 'NOT_FOUND', exact_source_quote = NULL,"
+            " page_number = NULL, confidence = 0"
+        )
+
+    _run(migrated, body)
+
+
+def test_embedding_dimension_is_enforced(migrated: URL) -> None:
+    async def body(conn: asyncpg.Connection) -> None:
+        await _seed(conn)
+        with pytest.raises(asyncpg.DataError):
+            await conn.execute("UPDATE paper_chunks SET embedding = $1::vector", _vector(0.1, 768))
+
+    _run(migrated, body)
+
+
+def test_vector_and_text_indexes(migrated: URL) -> None:
+    rows = asyncio.run(
+        _fetch(
+            migrated,
+            "SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public'"
+            " AND indexname IN ('ix_paper_chunks_embedding', 'ix_author_memories_embedding',"
+            " 'ix_paper_chunks_content_tsv')",
+        )
+    )
+    definitions = {r["indexname"]: r["indexdef"] for r in rows}
+    for name in ("ix_paper_chunks_embedding", "ix_author_memories_embedding"):
+        assert "USING hnsw (embedding vector_cosine_ops)" in definitions[name]
+    assert "USING gin (content_tsv)" in definitions["ix_paper_chunks_content_tsv"]
+
+
+def test_lightrag_role_cannot_read_application_tables(migrated: URL) -> None:
+    for table in sorted(APP_TABLES):
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            asyncio.run(_fetch(_lightrag_url(migrated), f"SELECT * FROM public.{table}"))

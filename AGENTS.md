@@ -4,7 +4,7 @@ This file gives AI coding agents the context they need to work in this repositor
 
 ## Repository state
 
-The repository holds the design documents and a **scaffold**: a uv workspace with four Python packages (`backend/` and three MCP servers), a Vite and React frontend, and their tooling. The backend has the FastAPI skeleton (`app/main.py`, `app/settings.py`, `app/api/`); the other packages contain only a placeholder and a smoke test. `docker-compose.yml` starts the data services (PostgreSQL 18 with pgvector, Neo4j 5.26 with APOC, RabbitMQ 4.4); the application services are added by later tasks. Alembic (`backend/alembic/`) has the bootstrap migration only (pgvector, the `adk_sessions` and `lightrag` schemas, the `citeguard_lightrag` role); the application tables follow. No feature is implemented yet. CI (`.github/workflows/ci.yml`) runs the commands below on every pull request.
+The repository holds the design documents and a **scaffold**: a uv workspace with four Python packages (`backend/` and three MCP servers), a Vite and React frontend, and their tooling. The backend has the FastAPI skeleton (`app/main.py`, `app/settings.py`, `app/api/`); the other packages contain only a placeholder and a smoke test. `docker-compose.yml` starts the data services (PostgreSQL 18 with pgvector, Neo4j 5.26 with APOC, RabbitMQ 4.4); the application services are added by later tasks. Alembic (`backend/alembic/`) has the bootstrap migration (pgvector, the `adk_sessions` and `lightrag` schemas, the `citeguard_lightrag` role) and the application tables; the SQLAlchemy models follow in W1-06. No feature is implemented yet. CI (`.github/workflows/ci.yml`) runs the commands below on every pull request.
 
 ## Commands
 
