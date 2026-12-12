@@ -1,0 +1,22 @@
+% Minimal thesis skeleton so that chapter.tex sits in a realistic project
+% layout: latex-mcp (W1-12) resolves \input and \bibliography paths relative
+% to the project root, and this file is that root.
+\documentclass[12pt,a4paper]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+
+\title{Retrieval-Augmented Generation for Thesis Citation Auditing}
+\author{CiteGuard development sample}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\input{chapter}
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

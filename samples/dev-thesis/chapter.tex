@@ -1,0 +1,78 @@
+% Development sample chapter (decision P-06). See README.md.
+% One claim per line: line numbers are the join key used by the evaluator and
+% by latex-mcp golden-file tests, so inserting or reflowing a line changes them.
+
+\chapter{Retrieval-Augmented Generation}
+\label{ch:rag}
+
+\section{Motivation}
+\label{sec:rag-motivation}
+
+Large pre-trained language models store a substantial amount of factual knowledge in their parameters, but accessing and revising that knowledge precisely remains difficult \cite{lewis2020rag}.
+Retrieval-augmented generation addresses this by pairing a parametric generator with a non-parametric index that can be inspected and replaced without retraining.
+The approach also supplies provenance, because the passage that produced an answer can be shown to the reader.
+
+\subsection{Terminology}
+\label{subsec:rag-terminology}
+
+Throughout this chapter, \emph{retriever} denotes the component that selects passages, and \emph{reader} denotes the component that produces the answer text.
+A \emph{single-step} system retrieves once per question, whereas a \emph{multi-step} system issues further queries as its reasoning develops.
+
+\section{Dense Retrieval}
+\label{sec:dense-retrieval}
+
+Early open-domain question answering systems relied on sparse term-matching retrievers such as BM25.
+Dense Passage Retrieval replaced this with a dual-encoder trained on question-passage pairs \cite{karpukhin2020dpr}.
+Karpukhin et al.\ report that their dense retriever outperforms a strong Lucene-BM25 system by 9\% to 19\% absolute in top-20 passage retrieval accuracy \cite{karpukhin2020dpr}.
+On Natural Questions the dense retriever reaches 78.4\% top-20 accuracy against 59.1\% for BM25 \cite{karpukhin2020dpr}.
+
+REALM instead learns the retriever during language model pre-training, treating the retrieved document as a latent variable \cite{guu2020realm}.
+Guu et al.\ report that REALM outperforms all previous methods on three open-domain question answering benchmarks by 4\% to 16\% absolute accuracy \cite{guu2020realm}.
+Both results indicate that learned dense representations recover evidence that term overlap alone cannot \cite{karpukhin2020dpr,guu2020realm}.
+
+\section{Reader Architectures}
+\label{sec:readers}
+
+The Fusion-in-Decoder model encodes each retrieved passage independently and fuses them only in the decoder \cite{izacard2021fid}.
+Izacard and Grave observe that performance keeps improving as the number of retrieved passages grows, up to one hundred passages \cite{izacard2021fid}.
+This scaling behaviour is evidence that sequence-to-sequence readers aggregate evidence across passages rather than relying on a single best match \cite{izacard2021fid}.
+
+RETRO takes a different route and conditions an autoregressive model on chunks retrieved from a database of two trillion tokens \cite{borgeaud2022retro}.
+Borgeaud et al.\ report that RETRO attains performance comparable to GPT-3 and Jurassic-1 on the Pile while using 25 times fewer parameters \cite{borgeaud2022retro}.
+The model combines a frozen BERT retriever with a differentiable encoder and a chunked cross-attention mechanism \cite{borgeaud2022retro}.
+
+\section{Few-Shot and Black-Box Settings}
+\label{sec:fewshot}
+
+Atlas is a retrieval-augmented model pre-trained specifically for few-shot knowledge-intensive tasks \cite{izacard2022atlas}.
+Izacard et al.\ report that Atlas reaches over 42\% accuracy on Natural Questions using only 64 training examples \cite{izacard2022atlas}.
+In the same setting Atlas outperforms a 540B-parameter model by 3\% while having 50 times fewer parameters \cite{izacard2022atlas}.
+
+Not every deployment permits changing the generator.
+In-Context RALM leaves the language model architecture untouched and simply prepends grounding documents to the input, without any further training of the model \cite{ram2023incontext}.
+REPLUG likewise treats the language model as a black box and attaches a tunable retriever in front of it \cite{shi2023replug}.
+Shi et al.\ report that REPLUG with a tuned retriever improves the language modelling performance of GPT-3 (175B) by 6.3\% \cite{shi2023replug}.
+They further report a 5.1\% improvement for Codex on five-shot MMLU \cite{shi2023replug}.
+These two results matter for this thesis because the auditing system described in Chapter~\ref{ch:rag} must work against hosted models it cannot fine-tune \cite{ram2023incontext,shi2023replug}.
+
+\section{Adaptive and Multi-Step Retrieval}
+\label{sec:adaptive}
+
+A single retrieval step is insufficient when the evidence needed later depends on what has already been derived \cite{trivedi2023ircot}.
+IRCoT interleaves chain-of-thought generation with retrieval, using each reasoning step to guide the next query \cite{trivedi2023ircot}.
+Trivedi et al.\ report that IRCoT improves retrieval by up to 21 points and downstream question answering by up to 15 points across four datasets \cite{trivedi2023ircot}.
+
+FLARE generalises this into active retrieval, deciding during generation both when to retrieve and what to retrieve \cite{jiang2023flare}.
+The method targets long-form generation, where evidence must be gathered continually rather than once at the start \cite{jiang2023flare}.
+
+Self-RAG trains a single model to retrieve on demand and to critique its own output using special reflection tokens \cite{asai2023selfrag}.
+Asai et al.\ report that Self-RAG at 7B and 13B parameters outperforms ChatGPT and retrieval-augmented Llama2-chat on open-domain question answering, reasoning and fact verification \cite{asai2023selfrag}.
+Adaptive-RAG adds a classifier that predicts query complexity and routes each question to the cheapest strategy that can answer it \cite{jeong2024adaptiverag}.
+Taken together, these systems show a shift from a fixed retrieval policy towards one chosen per query \cite{asai2023selfrag,jeong2024adaptiverag}.
+
+\section{Implications for Citation Auditing}
+\label{sec:implications}
+
+The literature above establishes that retrieval quality bounds answer quality, which is the premise of the auditing system built in this thesis \cite{karpukhin2020dpr,izacard2021fid}.
+It also establishes that a system can be assembled from a frozen generator and a replaceable index \cite{ram2023incontext,shi2023replug}.
+Both properties are assumed by the architecture described in the following chapter.
