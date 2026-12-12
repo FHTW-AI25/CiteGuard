@@ -1,0 +1,47 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/newsreader";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* Design tokens from TDD 9.2. */
+@theme {
+  --color-canvas: #faf8f5;
+  --color-card: #ffffff;
+  --color-line: #e7e5e4;
+  --color-ink: #1c1917;
+  --color-muted: #78716c;
+  --color-accent: #44403c;
+  --color-accent-ink: #ffffff;
+
+  --color-supported: #059669;
+  --color-partial: #d97706;
+  --color-contradicted: #b45343;
+  --color-not-found: #64748b;
+
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Newsreader Variable", ui-serif, Georgia, serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+}
+
+/* The "dark" class is set on <html> by src/lib/theme.ts. */
+.dark {
+  color-scheme: dark;
+  --color-canvas: #111318;
+  --color-card: #1a1d24;
+  --color-line: #2c303a;
+  --color-ink: #f0ebe3;
+  --color-muted: #a8a29e;
+  --color-accent: #f0ebe3;
+  --color-accent-ink: #111318;
+
+  --color-supported: #34d399;
+  --color-partial: #fbbf24;
+  --color-contradicted: #e08a7a;
+  --color-not-found: #94a3b8;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
