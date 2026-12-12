@@ -17,6 +17,7 @@ members = ["backend", "mcp-servers/*"]
 
 [dependency-groups]
 dev = [
+    "asyncpg-stubs>=0.32.0",
     "httpx2>=2.16.2",
     "mypy>=2.4.1",
     "pytest>=8.3",
@@ -34,8 +35,9 @@ extend-exclude = ["frontend", "*.md"]
 select = ["E", "W", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
-# The workspace members' modules, so that tests sort them as first-party.
-known-first-party = ["app", "latex_mcp", "corpus_rag_mcp", "academic_search_mcp"]
+# The workspace members' modules. Without this, ruff sorts them among the
+# third-party imports when it runs from the repository root.
+known-first-party = ["app", "latex_mcp", "corpus_rag_mcp", "academic_search_mcp", "mcp_common"]
 
 [tool.mypy]
 python_version = "3.12"
