@@ -17,6 +17,7 @@ members = ["backend", "mcp-servers/*"]
 
 [dependency-groups]
 dev = [
+    "httpx2>=2.16.2",
     "mypy>=2.4.1",
     "pytest>=8.3",
     "ruff>=0.8",
@@ -32,6 +33,10 @@ extend-exclude = ["frontend", "*.md"]
 # E/W pycodestyle, F pyflakes, I import order, UP modern syntax, B likely bugs.
 select = ["E", "W", "F", "I", "UP", "B"]
 
+[tool.ruff.lint.isort]
+# The workspace members' modules, so that tests sort them as first-party.
+known-first-party = ["app", "latex_mcp", "corpus_rag_mcp", "academic_search_mcp"]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true
@@ -44,6 +49,7 @@ mypy_path = [
     "mcp-servers/latex-mcp",
     "mcp-servers/corpus-rag-mcp",
     "mcp-servers/academic-search-mcp",
+    "mcp-servers/mcp-common",
 ]
 explicit_package_bases = true
 
