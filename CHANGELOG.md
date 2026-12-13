@@ -31,6 +31,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Pull request template (`.github/PULL_REQUEST_TEMPLATE.md`) with the review checklist from the contributing guide.
 - Shared MCP server infrastructure (`mcp-common`) with bearer token authentication, a health endpoint, Streamable HTTP transport, automated tests, and non-root Docker images for all three MCP servers.
 - Add project-scoped file resolution and path containment tests for latex-mcp (W1-12).
+- Implemented all three LaTeX MCP tools: section parsing with source line tracking and citation extraction, BibTeX metadata resolution with PDF checksums, and read-only unified diff generation.
 
 ### Changed
 

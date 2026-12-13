@@ -4,6 +4,7 @@ description = "FastMCP server for reading thesis sources and producing diffs."
 requires-python = ">=3.12,<3.13"
 dynamic = ["version"]
 dependencies = [
+    "bibtexparser>=1.4,<2",
     "citeguard-contracts",
     "mcp-common",
 ]

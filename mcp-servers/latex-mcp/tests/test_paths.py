@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+
 from latex_mcp.paths import resolve_project_file
 
 
