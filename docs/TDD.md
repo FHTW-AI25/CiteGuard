@@ -179,13 +179,19 @@ Import the audit models from `citeguard_contracts.audit`. `ExtractedClaimBatch` 
 
 Constrained decoding guarantees the JSON shape only. The cross-field rule in `validate_grounding` below is not expressible in the grammar, so it runs after decoding; a validation failure is treated like a failed quote check and counts against the same 2-retry budget.
 
+Every verdict property is required in the judge's structured-output schema. Fields that may have no value are required but nullable; `graph_conflict_detected` is always a boolean. The worker checks the string `claim_id` and `chunk_id` from the judge against the trusted UUID v7 claim and retrieved chunk IDs before publishing a verdict. The strict provider schema remains subject to the live compatibility check in W2-08 (ADR 0001).
+
 ```python
 from enum import Enum
+from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class WireModel(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
+
+
+Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
 class EntailmentStatus(str, Enum):
@@ -196,7 +202,7 @@ class EntailmentStatus(str, Enum):
 
 
 class EvidenceCitation(WireModel):
-    doc_sha256: str = Field(..., min_length=64, max_length=64)
+    doc_sha256: Sha256
     cite_key: str = Field(..., min_length=1, max_length=128)
     page_number: int = Field(..., ge=1)
     chunk_id: str = Field(..., description="UUID v7 of the matched chunk")
@@ -207,17 +213,14 @@ class ClaimVerificationVerdict(WireModel):
     cite_key: str = Field(..., description="Primary BibTeX key audited")
     status: EntailmentStatus = Field(strict=False)
     exact_source_quote: str | None = Field(
-        default=None,
         max_length=1200,
         description="Verbatim excerpt copied from <untrusted_evidence>; required unless NOT_FOUND",
     )
-    evidence_ref: EvidenceCitation | None = None
+    evidence_ref: EvidenceCitation | None
     numeric_mismatch: str | None = Field(
-        default=None,
         description="Exact delta when figures disagree, e.g. 'thesis=94.2% vs paper=91.8%'",
     )
     graph_conflict_detected: bool = Field(
-        default=False,
         description="True if Neo4j/LightRAG surfaced a newer paper contradicting this claim",
     )
     reasoning: str = Field(..., min_length=10, max_length=700)
@@ -545,7 +548,7 @@ Using `aio-pika` (or `FastStream` with RabbitMQ broker), messaging follows an ex
 | :--- | :--- | :--- | :--- |
 | `citeguard.commands` | `direct` (durable) | `audit.chapter.requested` | Routes to `q.audit.chapter` (prefetch=2, manual `ack`, dead-lettered to `citeguard.dlx` after 3 retries). |
 | `citeguard.commands` | `direct` (durable) | `ingest.paper.requested` | Routes to `q.ingest.paper` (prefetch=4), consumed by the dedicated `ingest-worker` service, which parses the PDF with Docling, removes hidden text found by the pdfplumber visibility check, and writes `paper_chunks` (`pgvector`) and LightRAG/Neo4j directly. `corpus-rag-mcp` is read-only and exposes no ingestion tool. |
-| `citeguard.events` | `topic` (durable) | `audit.{run_id}.progress` | Fan-out progress updates (`CLAIM_EXTRACTED`, `CACHE_HIT`, `VERDICT_READY`, `PATCH_READY`, `RUN_COMPLETED`) consumed by FastAPI SSE endpoints. |
+| `citeguard.events` | `topic` (durable) | `audit.{run_id}.progress` | Fan-out progress updates (`CLAIM_EXTRACTED`, `CACHE_HIT`, `VERDICT_READY`, `PATCH_READY`, `RUN_COMPLETED`, `RUN_FAILED`) consumed by FastAPI SSE endpoints. |
 | `citeguard.dlx` | `direct` (durable) | `dlq` | Both command queues are declared as **quorum queues** with `x-delivery-limit: 3` and `x-dead-letter-exchange: citeguard.dlx`, which is what enforces "3 retries" (classic queues do not count redeliveries). Captures poison messages in `q.citeguard.dlq` and marks the corresponding `audit_runs` row `FAILED` with error diagnostics. |
 
 Use `citeguard_contracts.progress.ProgressEvent` with Pydantic's `TypeAdapter` to validate and serialize the shared JSON payload. Every event has an `event` discriminator, a UUID v7 `run_id` and an optional LangFuse `trace_url`.
@@ -557,6 +560,9 @@ Use `citeguard_contracts.progress.ProgressEvent` with Pydantic's `TypeAdapter` t
 | `VERDICT_READY` | `verdict` (a `ClaimVerificationVerdict`, includes `claim_id`), `ungrounded` (defaults to false) |
 | `PATCH_READY` | `claim_id`, `patch_id`, `unified_diff` |
 | `RUN_COMPLETED` | None |
+| `RUN_FAILED` | `reason` (short non-empty failure description) |
+
+On a cache hit, the worker emits `CACHE_HIT` followed by `VERDICT_READY` with the cached verdict. The SSE consumer renders the verdict from `VERDICT_READY` in both cached and uncached paths. `RUN_COMPLETED` and `RUN_FAILED` are mutually exclusive terminal events. When a command dead-letters after the delivery limit, the failure handler marks `audit_runs` as `FAILED` and emits `RUN_FAILED` with a safe reason so SSE consumers can terminate.
 
 ---
 

@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from citeguard_contracts._base import LineSpan, WireModel
+from citeguard_contracts._base import LineSpan, Sha256, WireModel
 from citeguard_contracts.audit import EvidenceCitation
 
 
@@ -20,7 +20,7 @@ class BibEntry(WireModel):
     year: int | None = None
     doi: str | None = None
     arxiv_id: str | None = None
-    doc_sha256: str | None = Field(default=None, min_length=64, max_length=64)
+    doc_sha256: Sha256 | None = None
 
 
 UnifiedDiff = str
@@ -36,7 +36,7 @@ class GraphContext(WireModel):
 
 
 class PageText(WireModel):
-    doc_sha256: str = Field(min_length=64, max_length=64)
+    doc_sha256: Sha256
     page_number: int = Field(ge=1)
     text: str
 

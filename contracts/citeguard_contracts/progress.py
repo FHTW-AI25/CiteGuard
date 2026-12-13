@@ -43,7 +43,12 @@ class RunCompleted(_RunEvent):
     event: Literal["RUN_COMPLETED"]
 
 
+class RunFailed(_RunEvent):
+    event: Literal["RUN_FAILED"]
+    reason: str = Field(min_length=1)
+
+
 ProgressEvent = Annotated[
-    ClaimExtracted | CacheHit | VerdictReady | PatchReady | RunCompleted,
+    ClaimExtracted | CacheHit | VerdictReady | PatchReady | RunCompleted | RunFailed,
     Field(discriminator="event"),
 ]

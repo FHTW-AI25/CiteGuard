@@ -8,7 +8,7 @@ from citeguard_contracts.audit import (
     EntailmentStatus,
     ExtractedClaimBatch,
 )
-from citeguard_contracts.mcp import IndexStatus
+from citeguard_contracts.mcp import BibEntry, IndexStatus, PageText
 from citeguard_contracts.progress import ProgressEvent
 
 ID = "0195a43c-5200-7c00-8000-000000000001"
@@ -16,6 +16,10 @@ EVIDENCE = {"doc_sha256": "a" * 64, "cite_key": "smith", "page_number": 1, "chun
 VERDICT = {
     "claim_id": ID,
     "cite_key": "smith",
+    "exact_source_quote": None,
+    "evidence_ref": None,
+    "numeric_mismatch": None,
+    "graph_conflict_detected": False,
     "reasoning": "The evidence was checked.",
     "confidence": 0.8,
 }
@@ -62,6 +66,42 @@ def test_not_found_accepts_no_quote_or_evidence() -> None:
     assert verdict.evidence_ref is None
 
 
+def test_verdict_json_schema_requires_nullable_fields() -> None:
+    schema = ClaimVerificationVerdict.model_json_schema()
+    assert set(schema["required"]) == set(schema["properties"])
+    for field in ("exact_source_quote", "evidence_ref", "numeric_mismatch"):
+        assert any(part.get("type") == "null" for part in schema["properties"][field]["anyOf"])
+    for field in (
+        "exact_source_quote",
+        "evidence_ref",
+        "numeric_mismatch",
+        "graph_conflict_detected",
+    ):
+        data = {**VERDICT, "status": "NOT_FOUND"}
+        del data[field]
+        with pytest.raises(ValidationError, match="Field required"):
+            ClaimVerificationVerdict.model_validate(data)
+
+
+@pytest.mark.parametrize("bad_hash", ["Z" * 64, "A" * 64, "a" * 63, "a" * 65, "a" * 64 + "\n"])
+def test_sha256_fields_reject_non_lowercase_hex(bad_hash: str) -> None:
+    with pytest.raises(ValidationError):
+        ClaimVerificationVerdict.model_validate(
+            {
+                **VERDICT,
+                "status": "SUPPORTED",
+                "exact_source_quote": "quote",
+                "evidence_ref": {**EVIDENCE, "doc_sha256": bad_hash},
+            }
+        )
+    with pytest.raises(ValidationError):
+        BibEntry.model_validate(
+            {"cite_key": "smith", "title": "Paper", "authors": [], "doc_sha256": bad_hash}
+        )
+    with pytest.raises(ValidationError):
+        PageText.model_validate({"doc_sha256": bad_hash, "page_number": 1, "text": "quote"})
+
+
 def test_verdict_rejects_coerced_and_unknown_fields() -> None:
     with pytest.raises(ValidationError) as error:
         ClaimVerificationVerdict.model_validate_json(
@@ -85,6 +125,7 @@ def test_extracted_claim_batch_rejects_reversed_line_span() -> None:
         ("VERDICT_READY", {"verdict": {**VERDICT, "status": "NOT_FOUND"}}),
         ("PATCH_READY", {"claim_id": ID, "patch_id": ID, "unified_diff": "@@ -1 +1 @@"}),
         ("RUN_COMPLETED", {}),
+        ("RUN_FAILED", {"reason": "Retry limit reached"}),
     ],
 )
 def test_progress_events_round_trip(event: str, payload: dict[str, object]) -> None:
