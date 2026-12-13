@@ -175,11 +175,23 @@ Notes on ADK graph semantics that this design relies on:
 
 To satisfy the mandatory constrained-decoding requirement, both `faithfulness_judge` (`output_schema`) and the critical persistence tool `record_audit_verdict` enforce strict Pydantic schemas compiled to JSON Schema grammars by the model provider.
 
+Import the audit models from `citeguard_contracts.audit`. `ExtractedClaimBatch` carries a project-relative `file_path` and an ordered `claims` list, which can be empty. Each claim has `claim_text`, an inclusive one-based `line_start` and `line_end`, and one or more `cite_keys`. The worker assigns the claim ID after extraction.
+
 Constrained decoding guarantees the JSON shape only. The cross-field rule in `validate_grounding` below is not expressible in the grammar, so it runs after decoding; a validation failure is treated like a failed quote check and counts against the same 2-retry budget.
+
+Every verdict property is required in the judge's structured-output schema. Fields that may have no value are required but nullable; `graph_conflict_detected` is always a boolean. The worker checks the string `claim_id` and `chunk_id` from the judge against the trusted UUID v7 claim and retrieved chunk IDs before publishing a verdict. The strict provider schema remains subject to the live compatibility check in W2-08 (ADR 0001).
 
 ```python
 from enum import Enum
-from pydantic import BaseModel, Field, model_validator
+from typing import Annotated
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class WireModel(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+
+Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
 class EntailmentStatus(str, Enum):
@@ -189,29 +201,26 @@ class EntailmentStatus(str, Enum):
     NOT_FOUND = "NOT_FOUND"
 
 
-class EvidenceCitation(BaseModel):
-    doc_sha256: str = Field(..., min_length=64, max_length=64)
+class EvidenceCitation(WireModel):
+    doc_sha256: Sha256
     cite_key: str = Field(..., min_length=1, max_length=128)
     page_number: int = Field(..., ge=1)
     chunk_id: str = Field(..., description="UUID v7 of the matched chunk")
 
 
-class ClaimVerificationVerdict(BaseModel):
+class ClaimVerificationVerdict(WireModel):
     claim_id: str = Field(..., description="UUID v7 of the thesis claim")
     cite_key: str = Field(..., description="Primary BibTeX key audited")
-    status: EntailmentStatus
+    status: EntailmentStatus = Field(strict=False)
     exact_source_quote: str | None = Field(
-        default=None,
         max_length=1200,
         description="Verbatim excerpt copied from <untrusted_evidence>; required unless NOT_FOUND",
     )
-    evidence_ref: EvidenceCitation | None = None
+    evidence_ref: EvidenceCitation | None
     numeric_mismatch: str | None = Field(
-        default=None,
         description="Exact delta when figures disagree, e.g. 'thesis=94.2% vs paper=91.8%'",
     )
     graph_conflict_detected: bool = Field(
-        default=False,
         description="True if Neo4j/LightRAG surfaced a newer paper contradicting this claim",
     )
     reasoning: str = Field(..., min_length=10, max_length=700)
@@ -220,7 +229,7 @@ class ClaimVerificationVerdict(BaseModel):
     @model_validator(mode="after")
     def validate_grounding(self) -> "ClaimVerificationVerdict":
         if self.status != EntailmentStatus.NOT_FOUND:
-            if not self.exact_source_quote or self.evidence_ref is None:
+            if not (self.exact_source_quote or "").strip() or self.evidence_ref is None:
                 raise ValueError(
                     "exact_source_quote and evidence_ref are required unless status is NOT_FOUND"
                 )
@@ -232,6 +241,8 @@ class ClaimVerificationVerdict(BaseModel):
 ## 4. MCP Tool Layer (3 Scoped Streamable HTTP Servers)
 
 All external capabilities are hosted as standalone **FastMCP** microservices communicating over **Streamable HTTP** (`/mcp`), authenticated with internal service bearer tokens (`Authorization: Bearer <token>`, one distinct token per server). In production, ADK `McpToolset` instances are initialized synchronously at module scope with explicit `tool_filter` lists to enforce least privilege.
+
+Import the shared return types from `citeguard_contracts.mcp`. Segments carry text, source line ranges and citation keys. Chunk hits carry the evidence reference fields plus text and the RRF score. Graph context carries the retrieved context text, and page results carry the document hash, page number and text. Bibliographic results carry title and authors, with optional identifiers and publication year. External paper records can include the abstract and open-access PDF URL, and citation candidates can also include a citation URL. `UnifiedDiff` is a string and `IndexStatus` is a string literal type.
 
 ### 4.1 `latex-mcp` (`http://latex-mcp:8001/mcp`)
 * **Isolation:** Project thesis files are bind-mounted **read-only** (`/data/projects:ro`). Every `file_path` / `bib_path` argument is resolved against `/data/projects/{project_id}` and rejected if the resolved path escapes that directory (`..`, absolute paths, symlinks), since these arguments are produced by an LLM.
@@ -537,8 +548,21 @@ Using `aio-pika` (or `FastStream` with RabbitMQ broker), messaging follows an ex
 | :--- | :--- | :--- | :--- |
 | `citeguard.commands` | `direct` (durable) | `audit.chapter.requested` | Routes to `q.audit.chapter` (prefetch=2, manual `ack`, dead-lettered to `citeguard.dlx` after 3 retries). |
 | `citeguard.commands` | `direct` (durable) | `ingest.paper.requested` | Routes to `q.ingest.paper` (prefetch=4), consumed by the dedicated `ingest-worker` service, which parses the PDF with Docling, removes hidden text found by the pdfplumber visibility check, and writes `paper_chunks` (`pgvector`) and LightRAG/Neo4j directly. `corpus-rag-mcp` is read-only and exposes no ingestion tool. |
-| `citeguard.events` | `topic` (durable) | `audit.{run_id}.progress` | Fan-out progress updates (`CLAIM_EXTRACTED`, `CACHE_HIT`, `VERDICT_READY`, `PATCH_READY`, `RUN_COMPLETED`) consumed by FastAPI SSE endpoints. |
+| `citeguard.events` | `topic` (durable) | `audit.{run_id}.progress` | Fan-out progress updates (`CLAIM_EXTRACTED`, `CACHE_HIT`, `VERDICT_READY`, `PATCH_READY`, `RUN_COMPLETED`, `RUN_FAILED`) consumed by FastAPI SSE endpoints. |
 | `citeguard.dlx` | `direct` (durable) | `dlq` | Both command queues are declared as **quorum queues** with `x-delivery-limit: 3` and `x-dead-letter-exchange: citeguard.dlx`, which is what enforces "3 retries" (classic queues do not count redeliveries). Captures poison messages in `q.citeguard.dlq` and marks the corresponding `audit_runs` row `FAILED` with error diagnostics. |
+
+Use `citeguard_contracts.progress.ProgressEvent` with Pydantic's `TypeAdapter` to validate and serialize the shared JSON payload. Every event has an `event` discriminator, a UUID v7 `run_id` and an optional LangFuse `trace_url`.
+
+| Event | Additional fields |
+| :--- | :--- |
+| `CLAIM_EXTRACTED` | `claim_id`, `file_path`, `claim` (an `ExtractedClaim`) |
+| `CACHE_HIT` | `claim_id` |
+| `VERDICT_READY` | `verdict` (a `ClaimVerificationVerdict`, includes `claim_id`), `ungrounded` (defaults to false) |
+| `PATCH_READY` | `claim_id`, `patch_id`, `unified_diff` |
+| `RUN_COMPLETED` | None |
+| `RUN_FAILED` | `reason` (short non-empty failure description) |
+
+On a cache hit, the worker emits `CACHE_HIT` followed by `VERDICT_READY` with the cached verdict. The SSE consumer renders the verdict from `VERDICT_READY` in both cached and uncached paths. `RUN_COMPLETED` and `RUN_FAILED` are mutually exclusive terminal events. When a command dead-letters after the delivery limit, the failure handler marks `audit_runs` as `FAILED` and emits `RUN_FAILED` with a safe reason so SSE consumers can terminate.
 
 ---
 
@@ -648,6 +672,7 @@ citeguard/
 │   │   └── workers/          # RabbitMQ consumers: audit_worker, ingest_worker
 │   ├── tests/
 │   └── Dockerfile
+├── contracts/                # Shared agent, MCP and progress models (citeguard_contracts)
 ├── mcp-servers/
 │   ├── latex-mcp/            # FastMCP :8001 (Streamable HTTP), module `latex_mcp`
 │   ├── corpus-rag-mcp/       # FastMCP :8002 (pgvector + Neo4j/LightRAG), module `corpus_rag_mcp`
@@ -659,7 +684,7 @@ citeguard/
 └── docker-compose.yml
 ```
 
-**One uv workspace.** `backend/` and the three MCP servers are members of a single uv workspace declared in the root `pyproject.toml`. They share one `uv.lock` and one virtual environment, so `uv sync --all-packages` installs everything and `uv run pytest` at the root runs every Python test. Each member is still its own package with its own dependencies, and each image installs only its own member (`uv sync --package <name>`). Every member has a distinct top-level module name, because they are installed side by side in development.
+**One uv workspace.** The backend, three MCP servers, `mcp-common` and `citeguard-contracts` share one workspace, `uv.lock` and virtual environment. Run `uv sync --all-packages` to install every member and `uv run pytest` to run the Python tests from the root. Each service image installs its own package and its dependencies with `uv sync --package <name>`. Every member has a distinct top-level module name.
 
 **One version.** Every Python package declares `dynamic = ["version"]` and reads the root `VERSION` file through hatchling; the frontend reads the same file in `vite.config.ts`. No manifest contains a version number.
 
@@ -679,6 +704,7 @@ ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1
 # The workspace has one lock file, and uv needs every member's manifest to read it.
 COPY pyproject.toml uv.lock VERSION ./
 COPY backend/pyproject.toml backend/
+COPY contracts/pyproject.toml contracts/
 COPY mcp-servers/latex-mcp/pyproject.toml mcp-servers/latex-mcp/
 COPY mcp-servers/corpus-rag-mcp/pyproject.toml mcp-servers/corpus-rag-mcp/
 COPY mcp-servers/academic-search-mcp/pyproject.toml mcp-servers/academic-search-mcp/
@@ -690,6 +716,7 @@ ARG UV_EXTRAS=""
 RUN uv sync --frozen --no-dev --no-install-workspace --package citeguard-backend ${UV_EXTRAS}
 # Step 2: the application, installed into the virtualenv as a normal package.
 COPY backend/app backend/app
+COPY contracts/citeguard_contracts contracts/citeguard_contracts
 RUN uv sync --frozen --no-dev --no-editable --package citeguard-backend ${UV_EXTRAS}
 
 FROM python:3.12-slim AS runtime

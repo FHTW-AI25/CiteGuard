@@ -8,6 +8,7 @@ ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1
 
 COPY pyproject.toml uv.lock VERSION ./
 COPY backend/pyproject.toml backend/
+COPY contracts/pyproject.toml contracts/
 COPY mcp-servers/latex-mcp/pyproject.toml mcp-servers/latex-mcp/
 COPY mcp-servers/corpus-rag-mcp/pyproject.toml mcp-servers/corpus-rag-mcp/
 COPY mcp-servers/academic-search-mcp/pyproject.toml mcp-servers/academic-search-mcp/
@@ -16,6 +17,7 @@ COPY mcp-servers/mcp-common/pyproject.toml mcp-servers/mcp-common/
 RUN uv sync --frozen --no-dev --no-install-workspace --package corpus-rag-mcp
 
 COPY mcp-servers/mcp-common/mcp_common mcp-servers/mcp-common/mcp_common
+COPY contracts/citeguard_contracts contracts/citeguard_contracts
 COPY mcp-servers/corpus-rag-mcp/corpus_rag_mcp mcp-servers/corpus-rag-mcp/corpus_rag_mcp
 
 RUN uv sync --frozen --no-dev --no-editable --package corpus-rag-mcp

@@ -4,6 +4,7 @@ description = "FastMCP server for looking up papers in external scholarly indexe
 requires-python = ">=3.12,<3.13"
 dynamic = ["version"]
 dependencies = [
+    "citeguard-contracts",
     "mcp-common",
 ]
 
@@ -25,4 +26,5 @@ packages = ["academic_search_mcp"]
 cache-keys = [{ file = "pyproject.toml" }, { file = "../../VERSION" }]
 
 [tool.uv.sources]
+citeguard-contracts = { workspace = true }
 mcp-common = { workspace = true }
