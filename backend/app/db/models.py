@@ -1,4 +1,4 @@
-"""Mappings for the ten public application tables in migration 0002."""
+"""Mappings for the public application tables (migrations 0002 and 0003)."""
 
 from datetime import datetime
 from typing import Any
@@ -228,3 +228,15 @@ class AuthorMemory(UUIDv7TimestampMixin, Base):
     memory_type: Mapped[str] = mapped_column(Text)
     content: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float]] = mapped_column(VECTOR(EMBEDDING_DIMENSIONS))
+
+
+class RefreshToken(UUIDv7TimestampMixin, Base):
+    """A refresh token, stored as its SHA-256 only (migration 0003)."""
+
+    __tablename__ = "refresh_tokens"
+    __table_args__ = (CheckConstraint(f"token_hash ~ {SHA256_PATTERN}", name="token_hash"),)
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(Text, unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
