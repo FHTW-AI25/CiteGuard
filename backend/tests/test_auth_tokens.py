@@ -212,3 +212,45 @@ def test_expired_unknown_and_revoked_tokens_are_refused(migrated: URL) -> None:
         assert await _rotate(sessions, tokens.refresh_token, NOW) is None
 
     _run(migrated, test)
+
+
+def test_replaying_a_logged_out_token_revokes_every_token(migrated: URL) -> None:
+    # The grace is for a rotation only: after logout no tab should still send the token.
+    async def test(sessions: async_sessionmaker[AsyncSession]) -> None:
+        user, first = await _user_with_tokens(sessions)
+        async with sessions.begin() as session:
+            other = await issue_tokens(session, user.id, KEY, NOW)
+            await revoke_refresh_token(session, first.refresh_token, NOW)
+        assert await _active(sessions) == 1
+        assert await _rotate(sessions, first.refresh_token, NOW + timedelta(seconds=1)) is None
+        assert await _active(sessions) == 0
+        assert await _rotate(sessions, other.refresh_token, NOW) is None
+
+    _run(migrated, test)
+
+
+def test_reuse_detection_waits_for_a_concurrent_rotation(migrated: URL) -> None:
+    """A stolen token replayed while the user's other token is being rotated.
+
+    The revocation must also catch the token that the rotation inserts, so it
+    has to wait until the rotation commits.
+    """
+
+    async def test(sessions: async_sessionmaker[AsyncSession]) -> None:
+        user, stolen = await _user_with_tokens(sessions)
+        async with sessions.begin() as session:
+            current = await issue_tokens(session, user.id, KEY, NOW)
+        assert await _rotate(sessions, stolen.refresh_token, NOW) is not None
+        later = NOW + REUSE_GRACE + timedelta(seconds=1)
+
+        async with sessions() as rotating:
+            assert await rotate_refresh_token(rotating, current.refresh_token, KEY, later)
+            # The rotation holds its locks; the replay starts now and must block.
+            replay = asyncio.create_task(_rotate(sessions, stolen.refresh_token, later))
+            await asyncio.sleep(0.5)
+            assert not replay.done()
+            await rotating.commit()
+        assert await replay is None
+        assert await _active(sessions) == 0
+
+    _run(migrated, test)

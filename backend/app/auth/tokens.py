@@ -99,21 +99,34 @@ async def rotate_refresh_token(
     database: the caller commits the transaction first and then answers 401.
     """
     repository = RefreshTokenRepository(session)
-    row = await repository.get_by_hash_for_update(hash_refresh_token(refresh_token))
+    row = await _lock(repository, refresh_token)
     if row is None or row.expires_at <= now:
         return None
     if row.revoked_at is not None:
-        if now - row.revoked_at > REUSE_GRACE:
+        # The grace covers a second tab that sent the same token just before the
+        # rotation committed; a token revoked by logout or reuse gets none.
+        rotated_just_now = row.revoke_reason == "rotated" and now - row.revoked_at <= REUSE_GRACE
+        if not rotated_just_now:
             await repository.revoke_all_for_user(row.user_id, now)
         return None
     row.revoked_at = now
+    row.revoke_reason = "rotated"
     return row.user_id, await issue_tokens(session, row.user_id, key, now)
 
 
 async def revoke_refresh_token(session: AsyncSession, refresh_token: str, now: datetime) -> None:
     """Logout. An unknown or already revoked token is not an error."""
-    row = await RefreshTokenRepository(session).get_by_hash_for_update(
-        hash_refresh_token(refresh_token)
-    )
+    row = await _lock(RefreshTokenRepository(session), refresh_token)
     if row is not None and row.revoked_at is None:
         row.revoked_at = now
+        row.revoke_reason = "logout"
+
+
+async def _lock(repository: RefreshTokenRepository, refresh_token: str) -> RefreshToken | None:
+    """Find the token and lock its user, so one user's token changes run one at a time."""
+    token_hash = hash_refresh_token(refresh_token)
+    row = await repository.get_by_hash(token_hash)
+    if row is None:
+        return None
+    await repository.lock_user(row.user_id)
+    return await repository.get_by_hash_for_update(token_hash)
