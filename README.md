@@ -248,7 +248,7 @@ corepack pnpm typecheck     # type-check
 corepack pnpm dev           # development server on http://localhost:5173
 ```
 
-The API reads its settings from environment variables only, not from `.env`; add `--env-file .env` after `uv run` to use the file. With nothing set it starts in development mode with dev authentication.
+The API reads its settings from environment variables only, not from `.env`; add `--env-file .env` after `uv run` to use the file. With nothing set it starts in development mode with dev authentication. `uv run python -m app.auth.demo_user` creates the demo account `researcher@citeguard.local` with the password `citeguard-demo` (dev mode only).
 
 `corepack` runs the pnpm version pinned in `frontend/package.json`. After `corepack enable pnpm`, plain `pnpm` works too. More detail is in [CONTRIBUTING.md](CONTRIBUTING.md#development-setup).
 
@@ -281,7 +281,7 @@ Environment variables, listed with comments in [`.env.example`](.env.example):
 | `LITELLM_BASE_URL`, `LITELLM_API_KEY` | The LiteLLM server that serves all models (required) |
 | `MODEL_FAST`, `MODEL_STRONG`, `MODEL_EMBEDDING` | Model identifiers per tier (optional; defaults are `openai/gpt-6-luna`, `openai/gpt-6.1-terra` and `baai/bge-m3`, as named on the server) |
 | `AUTH_MODE`, `ENVIRONMENT` | Selecting dev or prod authentication |
-| `JWT_SECRET_KEY` | Signing session tokens |
+| `JWT_SECRET_KEY` | Signing session tokens, at least 32 bytes (optional in dev mode, where a random key is used and sessions end when the API restarts) |
 | `CORS_ORIGINS` | Browser origins allowed to call the API, comma-separated (default `http://localhost:5173`) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Google login in `prod` mode |
 | `POSTGRES_PASSWORD`, `NEO4J_PASSWORD`, `RABBITMQ_USER`, `RABBITMQ_PASS` | Data services |

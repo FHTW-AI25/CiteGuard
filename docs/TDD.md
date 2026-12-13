@@ -534,11 +534,12 @@ FastAPI exposes versioned JSON endpoints under `/api/v1` and a live SSE stream f
 | :--- | :--- | :--- |
 | `GET /api/v1/health` | Liveness: returns `{"status": "ok", "version": "…"}` without checking any dependency. | Public |
 | `GET /api/v1/auth/config` | Returns active auth mode (`dev` or `prod`) and Google client metadata so the frontend renders the appropriate login UI. | Public |
-| `POST /api/v1/auth/dev/login` | Enabled **only** when `AUTH_MODE=dev`. Validates simple email/password or dev test user and sets HTTP-only JWT cookie. | Public (Dev only) |
+| `POST /api/v1/auth/dev/login` | Enabled **only** when `AUTH_MODE=dev`. Validates simple email/password or dev test user, sets the session cookies and returns the user. A wrong password and an unknown email give the same `401` (`invalid_credentials`). | Public (Dev only) |
 | `GET /api/v1/auth/google/login` & `/callback` | Enabled when `AUTH_MODE=prod`. Runs OAuth 2.0 Authorization Code + PKCE flow, verifies Google ID token, upserts user, and sets HTTP-only cookie. | Public (Prod only) |
-| `POST /api/v1/auth/dev/register` | Enabled **only** when `AUTH_MODE=dev`. Creates a local email/password user. | Public (Dev only) |
-| `POST /api/v1/auth/refresh` | Exchanges a valid refresh-token cookie for a new 15-minute access token (rotating the refresh token). | Refresh cookie |
-| `POST /api/v1/auth/logout` | Revokes the refresh token and clears both cookies. | Authenticated |
+| `POST /api/v1/auth/dev/register` | Enabled **only** when `AUTH_MODE=dev`. Creates a local email/password user (password at least 8 characters) and signs it in; `409` (`email_taken`) if the email exists. | Public (Dev only) |
+| `GET /api/v1/auth/me` | Returns the signed-in user (`id`, `email`, `display_name`, `auth_provider`), so the frontend can tell whether a session exists. | Authenticated |
+| `POST /api/v1/auth/refresh` | Exchanges a valid refresh-token cookie for a new 15-minute access token (rotating the refresh token) and returns the user. | Refresh cookie |
+| `POST /api/v1/auth/logout` | Revokes the refresh token and clears both cookies; `204` even without cookies, so logging out works after the access token has expired. | Refresh cookie |
 | `POST /api/v1/projects` | Creates a thesis project and provisions its isolated LightRAG/Neo4j workspace. | Authenticated |
 | `POST /api/v1/projects/{id}/papers` | Uploads reference PDF + `.bib` metadata, stores blob, publishes `ingest.paper.requested` to RabbitMQ. | Owner |
 | `POST /api/v1/projects/{id}/audits` | Uploads/selects `.tex`/`.md` section, creates `audit_runs` row (UUID v7), publishes `audit.chapter.requested` to RabbitMQ, returns `202 Accepted`. | Owner |
@@ -592,6 +593,10 @@ Authentication uses a clean **Strategy Pattern** controlled by `AUTH_MODE` (`dev
 | **Production Safety Gate** | App startup asserts `ENVIRONMENT != "production"` if `AUTH_MODE == "dev"` (fail-closed startup check). `ENVIRONMENT` accepts only `development` and `production`, so a misspelt value stops startup instead of disabling the check. | Requires `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and 256-bit `JWT_SECRET_KEY` (at least 32 bytes). An empty variable counts as missing. |
 
 **Session tokens** (`backend/app/auth/tokens.py`). The access token is an HS256 JWT signed with `JWT_SECRET_KEY`, carrying `iss=citeguard`, `sub` (the user ID), `typ=access`, `iat` and `exp`; the API checks it without a database lookup. The refresh token is an opaque random string, valid for 7 days, and the database keeps only its SHA-256 (`refresh_tokens`). Each refresh token is used once: refreshing revokes it and issues a new pair. Presenting a revoked token again means it was copied, so every refresh token of that user is revoked, except within 30 seconds of the rotation, which is two browser tabs refreshing at once rather than theft. The grace applies only to a rotated token, not to one revoked by logout, and a replay is detected also after the token has expired. Every change to a user's refresh tokens, including the one issued at login, first locks the user's row (`SELECT … FOR NO KEY UPDATE`), so reuse detection cannot run alongside a rotation or a login and miss the token it inserts. Passwords are hashed with Argon2id (argon2-cffi defaults, the RFC 9106 low-memory profile), and a login for an unknown email still verifies against a dummy hash, so the response time does not reveal which addresses are registered.
+
+**Cookies** (`backend/app/auth/session.py`). `access_token` has path `/api/v1` and `refresh_token` path `/api/v1/auth`, so the refresh token is sent only to the refresh and logout routes. `current_user` reads the access cookie and also loads the user, so a deleted account is rejected while its token is still valid. `JWT_SECRET_KEY` must be at least 32 bytes in both modes; with `AUTH_MODE=dev` it may be unset, and the API then signs with a random key and logs a warning, so sessions end when it restarts. The compose file sets no default for it, so a production stack cannot start with a published development key.
+
+**Demo account.** With `AUTH_MODE=dev`, `uv run python -m app.auth.demo_user` creates `researcher@citeguard.local` with the password `citeguard-demo`; running it again changes nothing. It refuses to run in production or with `AUTH_MODE=prod`, because the password is public.
 
 Authorization is enforced on every FastAPI dependency (`require_project_owner`) so users can only access thesis files, Neo4j workspaces, and audit traces belonging to projects they own.
 
@@ -683,7 +688,7 @@ citeguard/
 │   ├── pyproject.toml        # Package `citeguard-backend`, module `app`
 │   ├── app/
 │   │   ├── api/              # REST + SSE + Auth strategies (dev/prod)
-│   │   ├── auth/             # Password hashing and session tokens
+│   │   ├── auth/             # Password hashing, session tokens and cookies, demo account
 │   │   ├── agents/           # ADK Workflow, LlmAgents, FunctionNodes, MemoryService
 │   │   ├── db/               # SQLAlchemy 2.0 async models (UUID v7), Alembic
 │   │   └── workers/          # RabbitMQ consumers: audit_worker, ingest_worker
@@ -923,7 +928,7 @@ services:
       AUTH_MODE: ${AUTH_MODE:-dev}
       DATABASE_URL: postgresql+asyncpg://citeguard:${POSTGRES_PASSWORD:-citeguard_dev}@postgres:5432/citeguard
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-citeguard}:${RABBITMQ_PASS:-citeguard_mq_dev}@rabbitmq:5672/
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev_jwt_secret_replace_in_prod}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}   # unset in dev: a random key per start
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8000/api/v1/auth/google/callback}
