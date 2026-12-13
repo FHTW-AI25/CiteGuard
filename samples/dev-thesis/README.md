@@ -40,17 +40,31 @@ All twelve have a machine-readable text layer and report numeric results. None i
 
 ```bash
 mkdir -p pdfs && cd pdfs
-for id in 2002.08909 2004.04906 2005.11401 2007.01282 2112.04426 2208.03299 \
-          2212.10509 2301.12652 2302.00083 2305.06983 2310.11511 2403.14403; do
+for id in 2002.08909v1 2004.04906v3 2005.11401v4 2007.01282v2 2112.04426v3 2208.03299v3 \
+          2212.10509v2 2301.12652v4 2302.00083v3 2305.06983v2 2310.11511v1 2403.14403v2; do
   curl -sL "https://arxiv.org/pdf/$id" -o "$id.pdf"
   sleep 3   # arXiv asks for a delay between automated requests
 done
-sha256sum *.pdf
+shasum -a 256 *.pdf   # sha256sum on Linux; shasum works on macOS too
 ```
+
+The IDs are versioned on purpose: an unversioned ID always resolves to the latest
+version, so it would stop matching the hashes above as soon as an author posts a
+revision.
 
 ## About the chapter
 
 Every claim in `chapter.tex` is supported by the paper it cites; the text ships clean. Seeded errors for debugging are added separately, so that the difference between a planted error and a real one is always known.
+
+Three lines cite **two papers at once** and generalise slightly beyond what either
+states on its own: "Taken together, these systems show a shift...", "Better retrieval
+translates into better answers" and "A system can also be assembled from a frozen
+generator and a replaceable index". A strict judge may reasonably return
+`PARTIALLY_SUPPORTED` for these.
+They are kept because a real thesis contains such sentences and the auditor has to
+behave sensibly on them; they are not planted errors. Statements about this thesis
+itself carry no citation at all, so that no claim is cited to a paper that cannot
+support it.
 
 Two conventions matter for the tools:
 

@@ -28,7 +28,7 @@ On Natural Questions the dense retriever reaches 78.4\% top-20 accuracy against 
 
 REALM instead learns the retriever during language model pre-training, treating the retrieved document as a latent variable \cite{guu2020realm}.
 Guu et al.\ report that REALM outperforms all previous methods on three open-domain question answering benchmarks by 4\% to 16\% absolute accuracy \cite{guu2020realm}.
-Both results indicate that learned dense representations recover evidence that term overlap alone cannot \cite{karpukhin2020dpr,guu2020realm}.
+Dense representations recover evidence that term overlap alone cannot, because a paraphrase shares no tokens with the passage that answers it \cite{karpukhin2020dpr}.
 
 \section{Reader Architectures}
 \label{sec:readers}
@@ -53,7 +53,7 @@ In-Context RALM leaves the language model architecture untouched and simply prep
 REPLUG likewise treats the language model as a black box and attaches a tunable retriever in front of it \cite{shi2023replug}.
 Shi et al.\ report that REPLUG with a tuned retriever improves the language modelling performance of GPT-3 (175B) by 6.3\% \cite{shi2023replug}.
 They further report a 5.1\% improvement for Codex on five-shot MMLU \cite{shi2023replug}.
-These two results matter for this thesis because the auditing system described in Chapter~\ref{ch:rag} must work against hosted models it cannot fine-tune \cite{ram2023incontext,shi2023replug}.
+These two results matter for this thesis because the auditing system described in the next chapter must work against hosted models it cannot fine-tune.
 
 \section{Adaptive and Multi-Step Retrieval}
 \label{sec:adaptive}
@@ -67,12 +67,13 @@ The method targets long-form generation, where evidence must be gathered continu
 
 Self-RAG trains a single model to retrieve on demand and to critique its own output using special reflection tokens \cite{asai2023selfrag}.
 Asai et al.\ report that Self-RAG at 7B and 13B parameters outperforms ChatGPT and retrieval-augmented Llama2-chat on open-domain question answering, reasoning and fact verification \cite{asai2023selfrag}.
-Adaptive-RAG adds a classifier that predicts query complexity and routes each question to the cheapest strategy that can answer it \cite{jeong2024adaptiverag}.
+Adaptive-RAG adds a classifier that predicts query complexity and routes each question to the most suitable strategy, from no retrieval to multi-step retrieval \cite{jeong2024adaptiverag}.
 Taken together, these systems show a shift from a fixed retrieval policy towards one chosen per query \cite{asai2023selfrag,jeong2024adaptiverag}.
 
 \section{Implications for Citation Auditing}
 \label{sec:implications}
 
-The literature above establishes that retrieval quality bounds answer quality, which is the premise of the auditing system built in this thesis \cite{karpukhin2020dpr,izacard2021fid}.
-It also establishes that a system can be assembled from a frozen generator and a replaceable index \cite{ram2023incontext,shi2023replug}.
+Better retrieval translates into better answers \cite{karpukhin2020dpr,izacard2021fid}.
+This is the premise of the auditing system built in this thesis.
+A system can also be assembled from a frozen generator and a replaceable index \cite{ram2023incontext,shi2023replug}.
 Both properties are assumed by the architecture described in the following chapter.
