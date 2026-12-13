@@ -1,8 +1,8 @@
 """Auth routes (TDD §7.1 and §8).
 
 `router` holds the routes of both modes. `dev_router` is included only when
-AUTH_MODE=dev, so in prod its paths do not exist and answer 404. The Google
-routes for AUTH_MODE=prod follow in a later change.
+AUTH_MODE=dev, so in prod its paths do not exist and answer 404; the Google
+routes of AUTH_MODE=prod are in `google_auth.py`.
 """
 
 from typing import Annotated, Any, Literal

@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     google_client_secret: SecretStr | None = None
     google_redirect_uri: str | None = None
 
+    # Where the browser lands after Google login (TDD §8). The callback is a
+    # top-level navigation, so the API redirects instead of answering JSON.
+    frontend_url: str = "http://localhost:5173"
+
     # Browser origins allowed to call the API with cookies, comma-separated.
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
 
@@ -43,6 +47,13 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
+
+    @field_validator("frontend_url")
+    @classmethod
+    def _check_frontend_url(cls, url: str) -> str:
+        if not url.startswith(("http://", "https://")):
+            raise ValueError("FRONTEND_URL must start with http:// or https://")
+        return url.rstrip("/")
 
     @field_validator("cors_origins")
     @classmethod

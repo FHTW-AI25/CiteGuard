@@ -9,7 +9,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import auth, health
+from app.api import auth, google_auth, health
 from app.api.errors import Problem, install_error_handlers
 from app.auth.session import signing_key
 from app.db.session import database_lifespan
@@ -45,6 +45,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # The routes of the other mode are never registered (TDD §8).
     if settings.auth_mode == "dev":
         api.include_router(auth.dev_router)
+    else:
+        app.state.google = google_auth.google_client(settings)
+        api.include_router(google_auth.router)
     app.include_router(api)
     return app
 
