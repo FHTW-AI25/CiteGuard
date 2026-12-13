@@ -67,7 +67,8 @@ def _fk(table: str, column: str, referred: str, *, nullable: bool = False) -> sa
 
 def _one_of(table: str, column: str, values: Sequence[str]) -> sa.CheckConstraint:
     allowed = ", ".join(f"'{v}'" for v in values)
-    return sa.CheckConstraint(f"{column} IN ({allowed})", name=f"ck_{table}_{column}")
+    # op.f preserves the final name when Alembic loads the ORM naming convention.
+    return sa.CheckConstraint(f"{column} IN ({allowed})", name=op.f(f"ck_{table}_{column}"))
 
 
 def _hnsw_cosine(table: str) -> None:
@@ -100,7 +101,7 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "(auth_provider = 'dev_local' AND password_hash IS NOT NULL AND external_sub IS NULL)"
             " OR (auth_provider = 'google' AND external_sub IS NOT NULL AND password_hash IS NULL)",
-            name="ck_users_credentials",
+            name=op.f("ck_users_credentials"),
         ),
     )
 
@@ -131,7 +132,9 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name="pk_thesis_files"),
         sa.UniqueConstraint("project_id", "relative_path", name="uq_thesis_files_project_id"),
         _one_of("thesis_files", "content_type", ["tex", "md", "bib"]),
-        sa.CheckConstraint(f"file_sha256 ~ {SHA256_PATTERN}", name="ck_thesis_files_file_sha256"),
+        sa.CheckConstraint(
+            f"file_sha256 ~ {SHA256_PATTERN}", name=op.f("ck_thesis_files_file_sha256")
+        ),
     )
 
     op.create_table(
@@ -150,7 +153,7 @@ def upgrade() -> None:
         # The same PDF is stored once per project.
         sa.UniqueConstraint("project_id", "doc_sha256", name="uq_papers_project_id"),
         _one_of("papers", "ingest_status", ["PENDING", "INDEXED", "FAILED"]),
-        sa.CheckConstraint(f"doc_sha256 ~ {SHA256_PATTERN}", name="ck_papers_doc_sha256"),
+        sa.CheckConstraint(f"doc_sha256 ~ {SHA256_PATTERN}", name=op.f("ck_papers_doc_sha256")),
     )
     # A cite key names one paper per project; papers without one are allowed.
     op.create_index(
@@ -180,7 +183,7 @@ def upgrade() -> None:
         _created_at(),
         sa.PrimaryKeyConstraint("id", name="pk_paper_chunks"),
         sa.UniqueConstraint("paper_id", "chunk_index", name="uq_paper_chunks_paper_id"),
-        sa.CheckConstraint("page_number >= 1", name="ck_paper_chunks_page_number"),
+        sa.CheckConstraint("page_number >= 1", name=op.f("ck_paper_chunks_page_number")),
     )
     _hnsw_cosine("paper_chunks")
     op.create_index(
@@ -231,18 +234,18 @@ def upgrade() -> None:
             ["SUPPORTED", "PARTIALLY_SUPPORTED", "CONTRADICTED", "NOT_FOUND"],
         ),
         sa.CheckConstraint(
-            f"claim_fingerprint ~ {SHA256_PATTERN}", name="ck_claim_audits_claim_fingerprint"
+            f"claim_fingerprint ~ {SHA256_PATTERN}", name=op.f("ck_claim_audits_claim_fingerprint")
         ),
         sa.CheckConstraint(
-            "line_start >= 1 AND line_end >= line_start", name="ck_claim_audits_lines"
+            "line_start >= 1 AND line_end >= line_start", name=op.f("ck_claim_audits_lines")
         ),
-        sa.CheckConstraint("page_number >= 1", name="ck_claim_audits_page_number"),
-        sa.CheckConstraint("confidence BETWEEN 0 AND 1", name="ck_claim_audits_confidence"),
+        sa.CheckConstraint("page_number >= 1", name=op.f("ck_claim_audits_page_number")),
+        sa.CheckConstraint("confidence BETWEEN 0 AND 1", name=op.f("ck_claim_audits_confidence")),
         # The grounding rule of ClaimVerificationVerdict (TDD §3.3), enforced
         # again in the database: every verdict except NOT_FOUND has a quote.
         sa.CheckConstraint(
             "status = 'NOT_FOUND' OR (exact_source_quote IS NOT NULL AND page_number IS NOT NULL)",
-            name="ck_claim_audits_grounding",
+            name=op.f("ck_claim_audits_grounding"),
         ),
     )
     op.create_index("ix_claim_audits_audit_run_id", "claim_audits", ["audit_run_id"])
@@ -281,10 +284,10 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint(
             f"claim_fingerprint ~ {SHA256_PATTERN}",
-            name="ck_verified_claim_cache_claim_fingerprint",
+            name=op.f("ck_verified_claim_cache_claim_fingerprint"),
         ),
         sa.CheckConstraint(
-            f"doc_sha256 ~ {SHA256_PATTERN}", name="ck_verified_claim_cache_doc_sha256"
+            f"doc_sha256 ~ {SHA256_PATTERN}", name=op.f("ck_verified_claim_cache_doc_sha256")
         ),
     )
     op.create_index(

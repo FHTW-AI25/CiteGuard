@@ -17,8 +17,30 @@ import asyncpg
 import pytest
 from alembic import command
 from alembic.config import Config
+from sqlalchemy import CheckConstraint
 from sqlalchemy.engine import URL
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.db.base import Base, generate_uuidv7
+from app.db.models import (
+    AuditRun,
+    AuthorMemory,
+    ClaimAudit,
+    Paper,
+    PaperChunk,
+    Project,
+    RevisionPatch,
+    ThesisFile,
+    User,
+    VerifiedClaimCache,
+)
+from app.db.repositories import (
+    PaperRepository,
+    ProjectRepository,
+    Repository,
+    UserRepository,
+    VerifiedClaimCacheRepository,
+)
 from app.db.url import database_url, lightrag_password
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
@@ -82,12 +104,12 @@ def make_database(server_url: URL) -> Iterator[Any]:
         asyncio.run(_execute(server_url, f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
 
 
-def _alembic(url: URL, action: str, target: str) -> None:
+def _alembic(url: URL, action: str, *args: str) -> None:
     config = Config(str(ALEMBIC_INI))
     config.attributes["configure_logger"] = False
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("DATABASE_URL", url.render_as_string(hide_password=False))
-        getattr(command, action)(config, target)
+        getattr(command, action)(config, *args)
 
 
 def _lightrag_url(url: URL) -> URL:
@@ -281,6 +303,198 @@ def migrated(make_database: Any) -> URL:
     url: URL = make_database()
     _alembic(url, "upgrade", "head")
     return url
+
+
+def test_autogenerate_reports_no_drift(migrated: URL) -> None:
+    asyncio.run(
+        _execute(
+            migrated,
+            "CREATE TABLE adk_sessions.test_session (id uuid PRIMARY KEY)",
+            "CREATE TABLE lightrag.test_storage (id uuid PRIMARY KEY)",
+        )
+    )
+    _alembic(migrated, "check")
+    # Alembic autogenerate does not compare standalone CHECK constraints.
+    checks = asyncio.run(
+        _fetch(
+            migrated,
+            "SELECT relation.relname AS table_name, constraint_row.conname AS constraint_name"
+            " FROM pg_constraint AS constraint_row"
+            " JOIN pg_class AS relation ON relation.oid = constraint_row.conrelid"
+            " WHERE constraint_row.contype = 'c'"
+            " AND relation.relnamespace = 'public'::regnamespace",
+        )
+    )
+    assert {(row["table_name"], row["constraint_name"]) for row in checks} == {
+        (table.name, constraint.name)
+        for table in Base.metadata.tables.values()
+        for constraint in table.constraints
+        if isinstance(constraint, CheckConstraint)
+    }
+
+
+def test_model_round_trip(migrated: URL) -> None:
+    async def run() -> None:
+        engine = create_async_engine(migrated)
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        embedding = [1.0, *([0.0] * 1023)]
+        try:
+            async with sessions.begin() as session:
+                user = await UserRepository(session).add(
+                    User(
+                        email="reader@example.org", auth_provider="dev_local", password_hash="hash"
+                    )
+                )
+                project = await ProjectRepository(session).add(
+                    Project(owner_id=user.id, title="Thesis", lightrag_workspace=str(user.id))
+                )
+                thesis = await Repository(session, ThesisFile).add(
+                    ThesisFile(
+                        project_id=project.id,
+                        relative_path="chapter.tex",
+                        file_sha256=SHA_A,
+                        content_type="tex",
+                    )
+                )
+                paper = await PaperRepository(session).add(
+                    Paper(project_id=project.id, doc_sha256=SHA_B, cite_key="smith2020")
+                )
+                chunk = await Repository(session, PaperChunk).add(
+                    PaperChunk(
+                        paper_id=paper.id,
+                        page_number=1,
+                        chunk_index=0,
+                        content="Accuracy reached 91.8%",
+                        embedding=embedding,
+                    )
+                )
+                audit = await Repository(session, AuditRun).add(
+                    AuditRun(project_id=project.id, triggered_by=user.id, thesis_file_id=thesis.id)
+                )
+                claim = await Repository(session, ClaimAudit).add(
+                    ClaimAudit(
+                        audit_run_id=audit.id,
+                        claim_text="Accuracy was 94.2%",
+                        claim_fingerprint=SHA_A,
+                        cite_key="smith2020",
+                        line_start=1,
+                        line_end=2,
+                        status="CONTRADICTED",
+                        exact_source_quote="Accuracy reached 91.8%",
+                        page_number=1,
+                        confidence=0.75,
+                        verdict_payload={"confidence": 0.75},
+                    )
+                )
+                patch = await Repository(session, RevisionPatch).add(
+                    RevisionPatch(claim_audit_id=claim.id, unified_diff="--- a")
+                )
+                cached = await VerifiedClaimCacheRepository(session).add(
+                    VerifiedClaimCache(
+                        project_id=project.id,
+                        claim_fingerprint=SHA_A,
+                        doc_sha256=SHA_B,
+                        cached_verdict={"status": "CONTRADICTED"},
+                    )
+                )
+                memory = await Repository(session, AuthorMemory).add(
+                    AuthorMemory(
+                        project_id=project.id,
+                        user_id=user.id,
+                        memory_type="SUPPRESSION",
+                        content="Ignore claims in the abstract.",
+                        embedding=embedding,
+                    )
+                )
+
+            async with sessions() as session:
+                for row in (
+                    user,
+                    project,
+                    thesis,
+                    paper,
+                    chunk,
+                    audit,
+                    claim,
+                    patch,
+                    cached,
+                    memory,
+                ):
+                    loaded = await Repository(session, type(row)).get(row.id)
+                    assert loaded is not None
+                    assert loaded.id.version == 7
+                    assert loaded.created_at.utcoffset() is not None
+
+                loaded_project = await ProjectRepository(session).get_owned(project.id, user.id)
+                assert loaded_project is not None and loaded_project.settings == {}
+                assert len(await ProjectRepository(session).list_owned(user.id)) == 1
+                assert (
+                    await ProjectRepository(session).get_owned(project.id, generate_uuidv7())
+                    is None
+                )
+
+                loaded_paper = await PaperRepository(session).get_by_cite_key(
+                    project.id, "smith2020"
+                )
+                assert loaded_paper is not None and loaded_paper.ingest_status == "PENDING"
+                assert await PaperRepository(session).get_by_hash(project.id, SHA_B) is loaded_paper
+                assert await PaperRepository(session).get_by_hash(generate_uuidv7(), SHA_B) is None
+                assert await UserRepository(session).get_by_email(user.email) is await session.get(
+                    User, user.id
+                )
+
+                loaded_chunk = await session.get(PaperChunk, chunk.id)
+                assert loaded_chunk is not None and "'91.8'" in loaded_chunk.content_tsv
+                assert list(loaded_chunk.embedding) == embedding
+                loaded_memory = await session.get(AuthorMemory, memory.id)
+                assert loaded_memory is not None and list(loaded_memory.embedding) == embedding
+                loaded_audit = await session.get(AuditRun, audit.id)
+                assert loaded_audit is not None and loaded_audit.status == "QUEUED"
+                loaded_claim = await session.get(ClaimAudit, claim.id)
+                assert loaded_claim is not None and loaded_claim.verdict_payload == {
+                    "confidence": 0.75
+                }
+                loaded_patch = await session.get(RevisionPatch, patch.id)
+                assert loaded_patch is not None and loaded_patch.candidate_citations == []
+                loaded_cache = await VerifiedClaimCacheRepository(session).get_by_fingerprint(
+                    project.id, SHA_A
+                )
+                assert loaded_cache is not None and loaded_cache.id == cached.id
+                assert (
+                    await VerifiedClaimCacheRepository(session).get_by_fingerprint(
+                        generate_uuidv7(), SHA_A
+                    )
+                    is None
+                )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_repository_leaves_transaction_to_caller(migrated: URL) -> None:
+    async def run() -> None:
+        engine = create_async_engine(migrated)
+        sessions = async_sessionmaker(engine)
+        try:
+            async with sessions() as session:
+                repository = UserRepository(session)
+                user = await repository.add(
+                    User(email="google@example.org", auth_provider="google", external_sub="subject")
+                )
+                user_id = user.id
+                assert await repository.get_by_external_sub("subject") is user
+                await session.rollback()
+                assert await repository.get(user_id) is None
+                await repository.add(user)
+                await session.commit()
+                await repository.delete(user)
+                await session.rollback()
+                assert await repository.get(user_id) is not None
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())
 
 
 def _run(url: URL, body: Any) -> Any:

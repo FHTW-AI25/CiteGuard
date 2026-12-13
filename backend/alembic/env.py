@@ -14,6 +14,8 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.db import models  # noqa: F401 - register the mappings before reading Base.metadata
+from app.db.base import Base
 from app.db.url import database_url
 
 config = context.config
@@ -21,9 +23,7 @@ config = context.config
 if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-# Set to Base.metadata once the SQLAlchemy models exist (W1-06), so that
-# autogenerate can compare them with the database.
-target_metadata = None
+target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
@@ -44,6 +44,7 @@ def _run_migrations(connection: Connection) -> None:
         connection=connection,
         target_metadata=target_metadata,
         include_schemas=False,
+        compare_server_default=True,
     )
     with context.begin_transaction():
         context.run_migrations()
