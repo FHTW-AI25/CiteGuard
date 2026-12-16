@@ -254,3 +254,55 @@ def test_reuse_detection_waits_for_a_concurrent_rotation(migrated: URL) -> None:
         assert await _active(sessions) == 0
 
     _run(migrated, test)
+
+
+def test_reuse_detection_waits_for_a_concurrent_login(migrated: URL) -> None:
+    """A login inserts a token too, so it takes the same lock as a rotation."""
+
+    async def test(sessions: async_sessionmaker[AsyncSession]) -> None:
+        user, stolen = await _user_with_tokens(sessions)
+        assert await _rotate(sessions, stolen.refresh_token, NOW) is not None
+        later = NOW + REUSE_GRACE + timedelta(seconds=1)
+
+        async with sessions() as login:
+            await issue_tokens(login, user.id, KEY, later)
+            replay = asyncio.create_task(_rotate(sessions, stolen.refresh_token, later))
+            await asyncio.sleep(0.5)
+            assert not replay.done()
+            await login.commit()
+        assert await replay is None
+        assert await _active(sessions) == 0
+
+    _run(migrated, test)
+
+
+@pytest.mark.parametrize("revoked_by", ["rotation", "logout"])
+def test_replaying_a_revoked_token_after_its_expiry_revokes_every_token(
+    migrated: URL, revoked_by: str
+) -> None:
+    async def test(sessions: async_sessionmaker[AsyncSession]) -> None:
+        user, stolen = await _user_with_tokens(sessions)
+        if revoked_by == "rotation":
+            assert await _rotate(sessions, stolen.refresh_token, NOW) is not None
+        else:
+            async with sessions.begin() as session:
+                await revoke_refresh_token(session, stolen.refresh_token, NOW)
+        expired = NOW + REFRESH_TOKEN_TTL + timedelta(days=1)
+        async with sessions.begin() as session:
+            await issue_tokens(session, user.id, KEY, expired)
+        assert await _rotate(sessions, stolen.refresh_token, expired) is None
+        assert await _active(sessions) == 0
+
+    _run(migrated, test)
+
+
+def test_expired_token_that_was_never_revoked_leaves_other_sessions_alone(migrated: URL) -> None:
+    async def test(sessions: async_sessionmaker[AsyncSession]) -> None:
+        user, old = await _user_with_tokens(sessions)
+        expired = NOW + REFRESH_TOKEN_TTL
+        async with sessions.begin() as session:
+            current = await issue_tokens(session, user.id, KEY, expired)
+        assert await _rotate(sessions, old.refresh_token, expired) is None
+        assert await _rotate(sessions, current.refresh_token, expired) is not None
+
+    _run(migrated, test)

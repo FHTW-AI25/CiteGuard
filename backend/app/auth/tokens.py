@@ -79,10 +79,15 @@ def hash_refresh_token(token: str) -> str:
 async def issue_tokens(
     session: AsyncSession, user_id: UUID, key: str, now: datetime
 ) -> IssuedTokens:
-    """Create an access token and store a new refresh token, in the caller's transaction."""
+    """Create an access token and store a new refresh token, in the caller's transaction.
+
+    Locks the user until that transaction ends, like every other token change.
+    """
     refresh_token = secrets.token_urlsafe(32)
     expires_at = now + REFRESH_TOKEN_TTL
-    await RefreshTokenRepository(session).add(
+    repository = RefreshTokenRepository(session)
+    await repository.lock_user(user_id)
+    await repository.add(
         RefreshToken(
             user_id=user_id, token_hash=hash_refresh_token(refresh_token), expires_at=expires_at
         )
@@ -100,14 +105,17 @@ async def rotate_refresh_token(
     """
     repository = RefreshTokenRepository(session)
     row = await _lock(repository, refresh_token)
-    if row is None or row.expires_at <= now:
+    if row is None:
         return None
+    # Before the expiry check: a replayed token was copied, however old it is.
     if row.revoked_at is not None:
         # The grace covers a second tab that sent the same token just before the
         # rotation committed; a token revoked by logout or reuse gets none.
         rotated_just_now = row.revoke_reason == "rotated" and now - row.revoked_at <= REUSE_GRACE
         if not rotated_just_now:
             await repository.revoke_all_for_user(row.user_id, now)
+        return None
+    if row.expires_at <= now:
         return None
     row.revoked_at = now
     row.revoke_reason = "rotated"

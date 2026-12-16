@@ -125,7 +125,7 @@ class RefreshTokenRepository(Repository[RefreshToken]):
         """Serialize all token changes of one user until the transaction ends.
 
         Without it, revoking all of a user's tokens could run while another
-        request rotates one of them, and miss the token that request inserts.
+        request rotates one of them or signs in, and miss the token that request inserts.
         FOR NO KEY UPDATE does not block inserts that only reference the user.
         """
         await self.session.execute(
