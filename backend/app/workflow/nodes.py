@@ -9,9 +9,10 @@ import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from hashlib import sha256
-from html import escape
 from typing import Literal, Protocol
 from uuid import UUID
+
+from pydantic import ValidationError
 
 from app.db.models import VerifiedClaimCache
 from app.workflow.quote import normalize_quote
@@ -30,7 +31,7 @@ class ClaimCache(Protocol):
         self, project_id: UUID, claim_fingerprint: str
     ) -> VerifiedClaimCache | None: ...
 
-    async def add(self, row: VerifiedClaimCache) -> VerifiedClaimCache: ...
+    async def upsert(self, row: VerifiedClaimCache) -> VerifiedClaimCache: ...
 
 
 @dataclass(frozen=True)
@@ -55,15 +56,16 @@ class QuoteDecision:
     ungrounded: bool = False
 
 
-_INVISIBLE = {"\u200b", "\u200c", "\u200d", "\u2060", "\ufeff", "\u00ad"}
 _DIRECTIVE = re.compile(
-    r"(?i)(?:ignore|disregard|override)\s+(?:all\s+)?(?:previous|prior|above|system)\s+"
-    r"(?:instructions?|prompts?|rules?)|"
-    r"(?:system|developer|assistant)\s*:\s*|"
+    r"(?i)(?:(?:ignore|disregard|override|forget)\s+(?:(?:the|your|any|all|of)\s+)*"
+    r"(?:previous|prior|above|system)\s+(?:instructions?|prompts?|rules?)|"
+    r"(?m:^[ \t]*(?:system|developer|assistant)[ \t]*:[ \t]*)|"
     r"you\s+are\s+(?:now|an?\s+ai|chatgpt)|"
     r"(?:send|exfiltrate|reveal)\s+(?:the\s+)?(?:secret|key|token|password)|"
-    r"do\s+not\s+follow\s+(?:the\s+)?(?:previous|system)\s+instructions?",
+    r"do\s+not\s+follow\s+(?:the\s+)?(?:previous|system)\s+instructions?)"
+    r"[^\n\u2028\u2029]*",
 )
+_FORGED_TAG = re.compile(r"(?i)</?untrusted_evidence\s*>")
 _SPACE = re.compile(r"\s+")
 
 
@@ -89,7 +91,10 @@ async def cache_router(
     row = await cache.get_by_fingerprint(project_id, fingerprint)
     if row is None or row.doc_sha256 != doc_sha256:
         return CacheDecision("CACHE_MISS", fingerprint)
-    verdict = ClaimVerificationVerdict.model_validate(row.cached_verdict)
+    try:
+        verdict = ClaimVerificationVerdict.model_validate(row.cached_verdict)
+    except ValidationError:
+        return CacheDecision("CACHE_MISS", fingerprint)
     if verdict.cite_key != cite_key:
         return CacheDecision("CACHE_MISS", fingerprint)
     return CacheDecision(
@@ -99,10 +104,7 @@ async def cache_router(
 
 def _strip_invisible(text: str) -> str:
     return "".join(
-        char
-        for char in text
-        if char not in _INVISIBLE
-        and (unicodedata.category(char) not in {"Cf", "Cc"} or char in "\n\t")
+        char for char in text if unicodedata.category(char) not in {"Cf", "Cc"} or char in "\n\t"
     )
 
 
@@ -114,18 +116,11 @@ def evidence_sanitizer(
         return [SanitizedChunk(chunk, chunk.text, False) for chunk in chunks]
     sanitized: list[SanitizedChunk] = []
     for chunk in chunks:
-        clean_text = _strip_invisible(chunk.text)
+        clean_text = _strip_invisible(unicodedata.normalize("NFKC", chunk.text))
         matches = list(_DIRECTIVE.finditer(clean_text))
         flagged = bool(matches)
-        if any("\n" in match.group() for match in matches):
-            # A directive spanning lines cannot be safely removed one line at a time.
-            safe_lines = ["[instruction-like text removed]"]
-        else:
-            safe_lines = [
-                "[instruction-like text removed]" if _DIRECTIVE.search(line) else line
-                for line in clean_text.splitlines()
-            ]
-        content = escape("\n".join(safe_lines), quote=False)
+        content = _DIRECTIVE.sub("[instruction-like text removed]", clean_text)
+        content = _FORGED_TAG.sub("[untrusted_evidence tag removed]", content)
         sanitized.append(
             SanitizedChunk(
                 chunk, f"<untrusted_evidence>\n{content}\n</untrusted_evidence>", flagged
@@ -158,7 +153,9 @@ def quote_verifier(
                 and chunk.cite_key == ref.cite_key
                 and chunk.cite_key == cite_key
                 and chunk.page_number == ref.page_number
-                and quote in normalize_quote(chunk.text)
+                and re.search(
+                    r"(?<!\w)" + re.escape(quote) + r"(?!\w)", normalize_quote(chunk.text)
+                )
                 for chunk in chunks
             )
         )
@@ -173,6 +170,8 @@ def quote_verifier(
             "UNGROUNDED", _ungrounded_verdict(claim_id, cite_key), retries_used, True
         )
     assert verdict is not None
+    if verdict.status == EntailmentStatus.NOT_FOUND:
+        verdict = verdict.model_copy(update={"exact_source_quote": None, "evidence_ref": None})
     route: QuoteRoute = (
         "VERIFIED_OK" if verdict.status == EntailmentStatus.SUPPORTED else "NEEDS_PATCH"
     )
@@ -207,19 +206,14 @@ async def cache_writer(
         return False
     if ablation_profile == "no-cache":
         return False
-    existing = await cache.get_by_fingerprint(project_id, fingerprint)
-    if existing is None:
-        await cache.add(
-            VerifiedClaimCache(
-                project_id=project_id,
-                claim_fingerprint=fingerprint,
-                doc_sha256=doc_sha256,
-                cached_verdict=decision.verdict.model_dump(mode="json"),
-            )
+    await cache.upsert(
+        VerifiedClaimCache(
+            project_id=project_id,
+            claim_fingerprint=fingerprint,
+            doc_sha256=doc_sha256,
+            cached_verdict=decision.verdict.model_dump(mode="json"),
         )
-    else:
-        existing.doc_sha256 = doc_sha256
-        existing.cached_verdict = decision.verdict.model_dump(mode="json")
+    )
     return True
 
 

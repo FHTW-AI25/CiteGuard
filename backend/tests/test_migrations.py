@@ -333,6 +333,43 @@ def test_autogenerate_reports_no_drift(migrated: URL) -> None:
     }
 
 
+def test_cache_upsert_handles_concurrent_claims(migrated: URL) -> None:
+    async def run() -> None:
+        engine = create_async_engine(migrated)
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            async with sessions.begin() as session:
+                user = await UserRepository(session).add(
+                    User(email="cache@example.org", auth_provider="dev_local", password_hash="hash")
+                )
+                project = await ProjectRepository(session).add(
+                    Project(owner_id=user.id, title="Cache test", lightrag_workspace=str(user.id))
+                )
+
+            async def write(status: str) -> None:
+                async with sessions.begin() as session:
+                    await VerifiedClaimCacheRepository(session).upsert(
+                        VerifiedClaimCache(
+                            project_id=project.id,
+                            claim_fingerprint=SHA_A,
+                            doc_sha256=SHA_B,
+                            cached_verdict={"status": status},
+                        )
+                    )
+
+            await asyncio.gather(write("first"), write("second"))
+            async with sessions() as session:
+                row = await VerifiedClaimCacheRepository(session).get_by_fingerprint(
+                    project.id, SHA_A
+                )
+                assert row is not None
+                assert row.cached_verdict["status"] in {"first", "second"}
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())
+
+
 def test_model_round_trip(migrated: URL) -> None:
     async def run() -> None:
         engine = create_async_engine(migrated)

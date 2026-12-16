@@ -3,7 +3,8 @@
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import UUIDv7TimestampMixin
@@ -88,3 +89,23 @@ class VerifiedClaimCacheRepository(Repository[VerifiedClaimCache]):
                 VerifiedClaimCache.claim_fingerprint == claim_fingerprint,
             )
         )
+
+    async def upsert(self, row: VerifiedClaimCache) -> VerifiedClaimCache:
+        """Atomically replace a verdict when concurrent claims share a fingerprint."""
+        statement = insert(VerifiedClaimCache).values(
+            project_id=row.project_id,
+            claim_fingerprint=row.claim_fingerprint,
+            doc_sha256=row.doc_sha256,
+            cached_verdict=row.cached_verdict,
+        )
+        upsert_statement = statement.on_conflict_do_update(
+            index_elements=[VerifiedClaimCache.project_id, VerifiedClaimCache.claim_fingerprint],
+            set_={
+                "doc_sha256": statement.excluded.doc_sha256,
+                "cached_verdict": statement.excluded.cached_verdict,
+                "verified_at": func.now(),
+            },
+        ).returning(VerifiedClaimCache)
+        result: VerifiedClaimCache | None = await self.session.scalar(upsert_statement)
+        assert result is not None
+        return result
