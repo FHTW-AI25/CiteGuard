@@ -171,6 +171,26 @@ def test_cookie_attributes(client: TestClient) -> None:
         assert "secure" not in header
 
 
+@pytest.mark.parametrize("email", [EMAIL, "nobody@example.org"])
+def test_failed_login_always_costs_one_password_check(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, email: str
+) -> None:
+    """Otherwise the faster answer tells which addresses are registered."""
+    register(client)
+    checked: list[str] = []
+
+    def verify(password_hash: str, password: str) -> bool:
+        checked.append(password_hash)
+        return False
+
+    monkeypatch.setattr("app.auth.passwords.verify_password", verify)
+    response = client.post("/api/v1/auth/dev/login", json={"email": email, "password": "wrong"})
+    assert response.status_code == 401
+    assert response.json()["code"] == "invalid_credentials"
+    assert len(checked) == 1
+    assert checked[0].startswith("$argon2id$")
+
+
 def test_login(client: TestClient) -> None:
     register(client)
     client.cookies.clear()

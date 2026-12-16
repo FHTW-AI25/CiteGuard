@@ -161,7 +161,9 @@ async def dev_login(
     user = await users.get_by_email(body.email)
     # A Google account has no password, so it fails here like a wrong password.
     password_hash = user.password_hash if user is not None else None
-    if user is None or not await verify_password_async(password_hash, body.password):
+    # Checked before looking at `user`: an unknown email must take as long as a wrong password.
+    password_valid = await verify_password_async(password_hash, body.password)
+    if user is None or not password_valid:
         raise InvalidCredentialsError("The email or password is not correct")
     assert password_hash is not None
     if needs_rehash(password_hash):
