@@ -114,11 +114,17 @@ def evidence_sanitizer(
         return [SanitizedChunk(chunk, chunk.text, False) for chunk in chunks]
     sanitized: list[SanitizedChunk] = []
     for chunk in chunks:
-        lines = _strip_invisible(chunk.text).splitlines()
-        flagged = any(_DIRECTIVE.search(line) is not None for line in lines)
-        safe_lines = [
-            "[instruction-like text removed]" if _DIRECTIVE.search(line) else line for line in lines
-        ]
+        clean_text = _strip_invisible(chunk.text)
+        matches = list(_DIRECTIVE.finditer(clean_text))
+        flagged = bool(matches)
+        if any("\n" in match.group() for match in matches):
+            # A directive spanning lines cannot be safely removed one line at a time.
+            safe_lines = ["[instruction-like text removed]"]
+        else:
+            safe_lines = [
+                "[instruction-like text removed]" if _DIRECTIVE.search(line) else line
+                for line in clean_text.splitlines()
+            ]
         content = escape("\n".join(safe_lines), quote=False)
         sanitized.append(
             SanitizedChunk(
@@ -150,6 +156,7 @@ def quote_verifier(
                 chunk.chunk_id == ref.chunk_id
                 and chunk.doc_sha256 == ref.doc_sha256
                 and chunk.cite_key == ref.cite_key
+                and chunk.cite_key == cite_key
                 and chunk.page_number == ref.page_number
                 and quote in normalize_quote(chunk.text)
                 for chunk in chunks
