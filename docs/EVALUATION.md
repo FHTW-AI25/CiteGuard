@@ -175,7 +175,7 @@ LangFuse score `verdict_exact_match` is 1 when the predicted label equals the go
 | Ungrounded rate | Share of claims that ended on the `UNGROUNDED` route. |
 | Citation recovery@5 | Of the citation-key swaps, the share where `gold_cite_key` is among the patcher's first five candidate citations. |
 
-Normalisation for quote matching, applied to both sides: Unicode NFKC, ligatures expanded, hyphenation at line breaks removed, all whitespace collapsed to single spaces, case preserved. This is the same normalisation as `quote_verifier` and is implemented once and imported by both.
+Normalisation for quote matching, applied to both sides: Unicode NFKC (which expands ligatures), invisible and control characters removed except tabs and line breaks, hyphenation at line breaks removed for letters only, all whitespace collapsed to single spaces, case preserved. This is the same normalisation as `quote_verifier` and is implemented once and imported by both.
 
 Groundedness is expected to be close to 100% for the full system, because `quote_verifier` enforces it. The metric matters for the control variants, where nothing enforces it.
 
