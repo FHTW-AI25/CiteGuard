@@ -79,7 +79,7 @@ Decisions and access that block the first tasks. The three design decisions have
 | P-03 | Decide the PDF parsing libraries, given that PyMuPDF is AGPL. **Decided: Docling for structure and pdfplumber for hidden-text detection; no PyMuPDF.** [ADR 0003](adr/0003-pdf-parsing-libraries.md) |
 | P-04 | Issue one LiteLLM server key per member and apply the server settings and checks listed in [ADR 0001](adr/0001-llm-model-selection.md); create the Google OAuth client for `AUTH_MODE=prod`; optionally request a Semantic Scholar key. |
 | P-05 | Agree which person owns each of the four tracks and fill in the names in [Tracks](#tracks). **Decided: A `cahya-wirawan`, B `nigorita`, C `philippchn`, D `LWW1206`.** |
-| P-06 | Pick the sample thesis chapter and its bibliography used for development and demos (10 to 15 open-access papers). |
+| P-06 | Pick the sample thesis chapter and its bibliography used for development and demos (10 to 15 open-access papers). **Decided: a chapter on retrieval-augmented generation with 12 open-access arXiv papers, in [`samples/dev-thesis/`](../samples/dev-thesis/README.md). The area is disjoint from the W1-15 benchmark corpus (image classification), so the two sets cannot share a paper.** |
 
 ## Week 1 — Foundation and data plane
 
