@@ -1,15 +1,10 @@
 """Migrations against a real PostgreSQL 18 (CONTRIBUTING.md, "Tests").
 
-Each test gets its own temporary database on the server that ``DATABASE_URL``
-points at (by default the compose PostgreSQL on 127.0.0.1:15432), so the
-development database is never touched. Without a reachable server the tests
-are skipped locally and fail in CI.
+Each test gets its own temporary database from the fixtures in conftest.py.
 """
 
 import asyncio
-import os
 import uuid
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -41,7 +36,7 @@ from app.db.repositories import (
     UserRepository,
     VerifiedClaimCacheRepository,
 )
-from app.db.url import database_url, lightrag_password
+from app.db.url import lightrag_password
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
@@ -66,42 +61,6 @@ async def _execute(url: URL, *statements: str) -> None:
             await conn.execute(statement)
     finally:
         await conn.close()
-
-
-def _server_reachable(url: URL) -> bool:
-    try:
-        asyncio.run(_fetch(url, "SELECT 1"))
-    except (OSError, asyncpg.PostgresError):
-        return False
-    return True
-
-
-@pytest.fixture(scope="module")
-def server_url() -> URL:
-    url = database_url()
-    if not _server_reachable(url):
-        message = f"PostgreSQL not reachable at {url.host}:{url.port}"
-        if os.environ.get("CI"):
-            pytest.fail(message)
-        pytest.skip(f"{message}; start it with `docker compose up -d --wait postgres`")
-    return url
-
-
-@pytest.fixture
-def make_database(server_url: URL) -> Iterator[Any]:
-    """Create temporary databases and drop them after the test."""
-    created: list[str] = []
-
-    def make() -> URL:
-        name = f"citeguard_test_{uuid.uuid4().hex[:12]}"
-        asyncio.run(_execute(server_url, f'CREATE DATABASE "{name}"'))
-        created.append(name)
-        return server_url.set(database=name)
-
-    yield make
-
-    for name in reversed(created):
-        asyncio.run(_execute(server_url, f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
 
 
 def _alembic(url: URL, action: str, *args: str) -> None:
@@ -218,6 +177,7 @@ APP_TABLES = {
     "revision_patches",
     "verified_claim_cache",
     "author_memories",
+    "refresh_tokens",  # 0003
 }
 
 SHA_A = "a" * 64
@@ -296,13 +256,6 @@ async def _seed(conn: asyncpg.Connection) -> dict[str, uuid.UUID]:
         _vector(),
     )
     return ids
-
-
-@pytest.fixture
-def migrated(make_database: Any) -> URL:
-    url: URL = make_database()
-    _alembic(url, "upgrade", "head")
-    return url
 
 
 def test_autogenerate_reports_no_drift(migrated: URL) -> None:

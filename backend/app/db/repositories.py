@@ -1,14 +1,15 @@
 """Async repositories using the caller's session and transaction."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import UUIDv7TimestampMixin
-from app.db.models import Paper, Project, User, VerifiedClaimCache
+from app.db.models import Paper, Project, RefreshToken, User, VerifiedClaimCache
 
 
 class Repository[ModelT: UUIDv7TimestampMixin]:
@@ -109,3 +110,40 @@ class VerifiedClaimCacheRepository(Repository[VerifiedClaimCache]):
         result: VerifiedClaimCache | None = await self.session.scalar(upsert_statement)
         assert result is not None
         return result
+
+
+class RefreshTokenRepository(Repository[RefreshToken]):
+    def __init__(self, session: AsyncSession) -> None:
+        super().__init__(session, RefreshToken)
+
+    async def get_by_hash(self, token_hash: str) -> RefreshToken | None:
+        return await self.session.scalar(
+            select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+        )
+
+    async def lock_user(self, user_id: UUID) -> None:
+        """Serialize all token changes of one user until the transaction ends.
+
+        Without it, revoking all of a user's tokens could run while another
+        request rotates one of them or signs in, and miss the token that request inserts.
+        FOR NO KEY UPDATE does not block inserts that only reference the user.
+        """
+        await self.session.execute(
+            select(User.id).where(User.id == user_id).with_for_update(key_share=True)
+        )
+
+    async def get_by_hash_for_update(self, token_hash: str) -> RefreshToken | None:
+        """Lock and re-read the row, after `lock_user`."""
+        return await self.session.scalar(
+            select(RefreshToken)
+            .where(RefreshToken.token_hash == token_hash)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
+    async def revoke_all_for_user(self, user_id: UUID, now: datetime) -> None:
+        await self.session.execute(
+            update(RefreshToken)
+            .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
+            .values(revoked_at=now, revoke_reason="reuse")
+        )
