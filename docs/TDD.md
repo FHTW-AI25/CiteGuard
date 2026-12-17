@@ -540,9 +540,11 @@ FastAPI exposes versioned JSON endpoints under `/api/v1` and a live SSE stream f
 | `GET /api/v1/auth/me` | Returns the signed-in user (`id`, `email`, `display_name`, `auth_provider`), so the frontend can tell whether a session exists. | Authenticated |
 | `POST /api/v1/auth/refresh` | Exchanges a valid refresh-token cookie for a new 15-minute access token (rotating the refresh token) and returns the user. | Refresh cookie |
 | `POST /api/v1/auth/logout` | Revokes the refresh token and clears both cookies; `204` even without cookies, so logging out works after the access token has expired. | Refresh cookie |
-| `POST /api/v1/projects` | Creates a thesis project and provisions its isolated LightRAG/Neo4j workspace. | Authenticated |
-| `POST /api/v1/projects/{id}/papers` | Uploads reference PDF + `.bib` metadata, stores blob, publishes `ingest.paper.requested` to RabbitMQ. | Owner |
-| `POST /api/v1/projects/{id}/audits` | Uploads/selects `.tex`/`.md` section, creates `audit_runs` row (UUID v7), publishes `audit.chapter.requested` to RabbitMQ, returns `202 Accepted`. | Owner |
+| `POST /api/v1/projects` | Creates a thesis project from a `title` (1 to 200 characters) and reserves its LightRAG/Neo4j workspace, which is the project ID; LightRAG creates the rows and nodes when the first paper is ingested. Returns `201` with `id`, `title` and `created_at`. | Authenticated |
+| `GET /api/v1/projects` | Lists the signed-in user's projects, newest first. | Authenticated |
+| `GET /api/v1/projects/{project_id}` | Returns one project. | Owner |
+| `POST /api/v1/projects/{project_id}/papers` | Uploads reference PDF + `.bib` metadata, stores blob, publishes `ingest.paper.requested` to RabbitMQ. | Owner |
+| `POST /api/v1/projects/{project_id}/audits` | Uploads/selects `.tex`/`.md` section, creates `audit_runs` row (UUID v7), publishes `audit.chapter.requested` to RabbitMQ, returns `202 Accepted`. | Owner |
 | `GET /api/v1/audits/{run_id}/stream` | Server-Sent Events (SSE) stream relaying real-time per-claim verdicts, cache hits, and LangFuse trace URLs from RabbitMQ. | Owner |
 | `GET /api/v1/audits/{run_id}/report` | Returns full claim audit results, unified LaTeX patches, and linked Neo4j subgraph JSON. | Owner |
 | `PATCH /api/v1/patches/{patch_id}` | Marks a suggested revision patch `ACCEPTED` or `DISMISSED` and optionally writes a suppression rule into `author_memories`. | Owner |
@@ -600,7 +602,7 @@ Authentication uses a clean **Strategy Pattern** controlled by `AUTH_MODE` (`dev
 
 **Demo account.** With `AUTH_MODE=dev`, `uv run python -m app.auth.demo_user` creates `researcher@citeguard.local` with the password `citeguard-demo`; running it again changes nothing. It refuses to run in production or with `AUTH_MODE=prod`, because the password is public.
 
-Authorization is enforced on every FastAPI dependency (`require_project_owner`) so users can only access thesis files, Neo4j workspaces, and audit traces belonging to projects they own.
+Authorization is enforced on every FastAPI dependency (`require_project_owner`) so users can only access thesis files, Neo4j workspaces, and audit traces belonging to projects they own. It is in `backend/app/auth/ownership.py` and reads the `project_id` path parameter. A project of another user answers the same `404` as one that does not exist, so a response never confirms that an ID is in use.
 
 ---
 

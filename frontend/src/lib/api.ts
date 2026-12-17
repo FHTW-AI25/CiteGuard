@@ -23,7 +23,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export interface Project {
   id: string;
-  name: string;
+  title: string;
+  created_at: string;
 }
 
 export const api = {
@@ -32,8 +33,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ email, password }),
     }),
-  // GET /projects is not in the TDD API table yet; this shape is an assumption.
   listProjects: () => request<Project[]>("/projects"),
-  createProject: (name: string) =>
-    request<Project>("/projects", { method: "POST", body: JSON.stringify({ name }) }),
+  createProject: (title: string) =>
+    request<Project>("/projects", { method: "POST", body: JSON.stringify({ title }) }),
 };
