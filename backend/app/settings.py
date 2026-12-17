@@ -10,7 +10,7 @@ from typing import Annotated, Literal, Self
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-# TDD §8: AUTH_MODE=prod needs a 256-bit signing key.
+# TDD §8: a 256-bit signing key. AUTH_MODE=prod requires one; dev makes a random one if unset.
 MIN_JWT_SECRET_BYTES = 32
 
 
@@ -71,10 +71,12 @@ class Settings(BaseSettings):
             missing = [name for name, value in required.items() if value is None]
             if missing:
                 raise ValueError("AUTH_MODE=prod needs " + ", ".join(missing))
-            assert self.jwt_secret_key is not None
-            if len(self.jwt_secret_key.get_secret_value().encode()) < MIN_JWT_SECRET_BYTES:
-                raise ValueError(
-                    f"JWT_SECRET_KEY must be at least {MIN_JWT_SECRET_BYTES} bytes "
-                    "(256 bits) when AUTH_MODE=prod"
-                )
+        # Also checked in dev: a short key is as weak there, and PyJWT warns about it.
+        if (
+            self.jwt_secret_key is not None
+            and len(self.jwt_secret_key.get_secret_value().encode()) < MIN_JWT_SECRET_BYTES
+        ):
+            raise ValueError(
+                f"JWT_SECRET_KEY must be at least {MIN_JWT_SECRET_BYTES} bytes (256 bits)"
+            )
         return self

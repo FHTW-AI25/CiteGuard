@@ -95,3 +95,9 @@ def test_secrets_are_not_in_startup_errors(monkeypatch: pytest.MonkeyPatch) -> N
     with pytest.raises(ValidationError, match="needs GOOGLE_CLIENT_ID") as error:
         Settings()
     assert "s3cret" not in str(error.value)
+
+
+def test_dev_auth_also_needs_a_256_bit_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    set_env(monkeypatch, JWT_SECRET_KEY="too short")
+    with pytest.raises(ValidationError, match="at least 32 bytes"):
+        Settings()
