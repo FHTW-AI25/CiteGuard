@@ -48,6 +48,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Fixed
 
+- The frontend renews an expired session with the refresh token instead of sending the user back to the login page after 15 minutes (#83).
 - Technical Design Document: corrected the ADK import path to `google.adk.workflow`, the LightRAG configuration (required `embedding_func`, `llm_model_func`, `initialize_storages()` and the `POSTGRES_*` / `NEO4J_USERNAME` environment variables), the backend Dockerfile (the virtualenv was built at a different path than it ran from) and the retry limit on RabbitMQ queues (quorum queues with `x-delivery-limit`).
 
 ## [0.1.0] - 2026-11-27
