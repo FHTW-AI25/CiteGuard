@@ -9,7 +9,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import auth, google_auth, health
+from app.api import auth, google_auth, health, projects
 from app.api.errors import Problem, install_error_handlers
 from app.auth.session import signing_key
 from app.db.session import database_lifespan
@@ -48,6 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     else:
         app.state.google = google_auth.google_client(settings)
         api.include_router(google_auth.router)
+    api.include_router(projects.router)
     app.include_router(api)
     return app
 

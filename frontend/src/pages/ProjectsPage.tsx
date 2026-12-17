@@ -9,12 +9,12 @@ import { ApiError, api } from "@/lib/api";
 
 export function ProjectsPage() {
   const queryClient = useQueryClient();
-  const [name, setName] = useState("");
+  const [title, setTitle] = useState("");
   const projects = useQuery({ queryKey: ["projects"], queryFn: api.listProjects, retry: false });
   const create = useMutation({
-    mutationFn: () => api.createProject(name),
+    mutationFn: () => api.createProject(title),
     onSuccess: () => {
-      setName("");
+      setTitle("");
       return queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
   });
@@ -25,7 +25,7 @@ export function ProjectsPage() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (name.trim()) create.mutate();
+    if (title.trim()) create.mutate();
   }
 
   return (
@@ -33,10 +33,10 @@ export function ProjectsPage() {
       <h1 className="font-serif text-3xl">Projects</h1>
       <form onSubmit={submit} className="mt-6 flex gap-2">
         <Input
-          aria-label="Project name"
-          placeholder="New project name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
+          aria-label="Project title"
+          placeholder="New project title"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
         />
         <Button type="submit" disabled={create.isPending}>
           Create
@@ -53,7 +53,7 @@ export function ProjectsPage() {
       <ul className="mt-6 space-y-2">
         {projects.data?.map((project) => (
           <li key={project.id}>
-            <Card className="px-4 py-3">{project.name}</Card>
+            <Card className="px-4 py-3">{project.title}</Card>
           </li>
         ))}
       </ul>
