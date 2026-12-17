@@ -1,0 +1,20 @@
+cite_key,arxiv_id,title,year,licence,sha256
+liu2022convnext,2201.03545v2,"A ConvNet for the 2020s",2022,CC BY 4.0,1fde2340370d0eb8045bda97fc94da7adb2a7abe8e6ded1a473d22475b945e1a
+trockman2022convmixer,2201.09792v1,"Patches Are All You Need?",2022,arXiv non-exclusive,f3f203a750119cdeddff2cc62a5cadb3769a9718c8d0f7857b58805e25e22d71
+guo2022van,2202.09741v5,"Visual Attention Network",2022,arXiv non-exclusive,832e67cf0cb12a3fae9eb17e953e2d555ad3f50b3567db4da1d48af7e98b605d
+cai2022efficientvit,2205.14756v6,"EfficientViT: Multi-Scale Linear Attention for High-Resolution Dense Prediction",2022,CC BY 4.0,df47ccf70db624afc34122db19acead19b653fa81b3b8691e55e4768a50d0004
+li2022efficientformer,2206.01191v5,"EfficientFormer: Vision Transformers at MobileNet Speed",2022,CC BY 4.0,cd53d5161da4c147eba0dfcfa832e2133e522a8ea762c9f050967326ff65262c
+vasu2022mobileone,2206.04040v2,"MobileOne: An Improved One millisecond Mobile Backbone",2022,arXiv non-exclusive,29c39324d4bfade3c648c217fb99eed5c15240d4e6084ed0731f8404ce7d41bb
+bolya2022tome,2210.09461v3,"Token Merging: Your ViT But Faster",2022,CC BY 4.0,83d966e708b0963864004d43c62cebbc1c993e16850284a5d137469349dba522
+yu2022metaformer,2210.13452v4,"MetaFormer Baselines for Vision",2022,arXiv non-exclusive,80e9aebf2718d6afac064837007c0e339d58c0e989b2801fc0bc48f5838098b0
+wang2022internimage,2211.05778v4,"InternImage: Exploring Large-Scale Vision Foundation Models with Deformable Convolutions",2022,CC BY 4.0,121dcc39418483abbb2805496eb54c64ea7f5c82cc99519f455baf1d4beaf247
+li2022efficientformerv2,2212.08059v2,"Rethinking Vision Transformers for MobileNet Size and Speed",2022,CC BY 4.0,468f222e476f2ec46ca939b5c9f7421b6958af676b8f4bef2c972ec4dd8883b0
+chen2023fasternet,2303.03667v3,"Run, Don't Walk: Chasing Higher FLOPS for Faster Neural Networks",2023,CC BY 4.0,813f38400dffdcc85d346c38e91f8b6310c8f03acb3b8c2682ebf0990136610e
+zhu2023biformer,2303.08810v1,"BiFormer: Vision Transformer with Bi-Level Routing Attention",2023,arXiv non-exclusive,2d11009c050f154e75fb7f0284abe73b61037e1020c7ef0efc03b28ba77f6e15
+vasu2023fastvit,2303.14189v2,"FastViT: A Fast Hybrid Vision Transformer using Structural Reparameterization",2023,arXiv non-exclusive,b8ae6ab368b636e592bb747f2817f758e5ba43f3c5474d5da6696d3da629d617
+shaker2023swiftformer,2303.15446v2,"SwiftFormer: Efficient Additive Attention for Transformer-based Real-time Mobile Vision Applications",2023,CC BY 4.0,f6a472c0c5cc9e0c661a2f0404d41bb5d23d81403fa77ab7190b30ccba481ffb
+wang2023repvit,2307.09283v8,"RepViT: Revisiting Mobile CNN From ViT Perspective",2023,CC BY 4.0,de57361ab2c1a9a23ef1aeace4feb5091689f8f70ce5dcb22bfd1df7ffefc4e9
+shi2023transnext,2311.17132v3,"TransNeXt: Robust Foveal Visual Perception for Vision Transformers",2023,arXiv non-exclusive,0d1a5d07b747eb7c02ed66a840f2f0242252697d883077325862509ad28e1c5e
+zhu2024visionmamba,2401.09417v3,"Vision Mamba: Efficient Visual Representation Learning with Bidirectional State Space Model",2024,arXiv non-exclusive,15c3ccf7340a412e6ce408526c03a67e412d9bb4958e6c0bfe310394b6337444
+liu2024vmamba,2401.10166v4,"VMamba: Visual State Space Model",2024,arXiv non-exclusive,a003346525c77909e2a9c096b7d5bc8e4d7e2049deb1b597618b76f9e144a015
+yu2024mambaout,2405.07992v3,"MambaOut: Do We Really Need Mamba for Vision?",2024,arXiv non-exclusive,7396537296914e4069f5e61b1b682752f3abc6f3e0c045c23714a67af1e6dfee

@@ -1,0 +1,67 @@
+% Benchmark ground-truth claims, clean (EVALUATION.md "Ground-truth claims").
+% One claim per line: the line number is the key claims.jsonl joins on, so a
+% line may never be inserted, removed or reflowed once a label points at it.
+% Generated together with claims.jsonl; see benchmarks/LABELLING.md.
+
+\chapter{Efficient Image Classification Architectures}
+\label{ch:bench}
+
+The largest ConvNeXt variant reaches 87.8\% top-1 accuracy on ImageNet. \cite{liu2022convnext}
+
+ConvNeXt lengthens ResNet training from the original 90 epochs to 300. \cite{liu2022convnext}
+
+The ConvNeXt training recipe is adapted from those of DeiT and Swin Transformer. \cite{liu2022convnext}
+
+Leaving a single normalisation layer and training with LayerNorm yields 81.5\% accuracy. \cite{liu2022convnext}
+
+A pure convolutional network can outperform the Swin Transformer. \cite{liu2022convnext}
+
+EfficientFormer-L1 attains 79.2\% top-1 accuracy on ImageNet-1K. \cite{li2022efficientformer}
+
+EfficientFormer-L7 reaches 83.3\% accuracy at 7.0 ms of latency. \cite{li2022efficientformer}
+
+At the latency of MobileNetV2 the model is 4.5\% more accurate. \cite{li2022efficientformer}
+
+The hybrid baseline MobileViT-XS reaches 74.8\% accuracy at 7.2 ms. \cite{li2022efficientformer}
+
+EfficientFormer models are trained for 300 epochs. \cite{li2022efficientformer}
+
+MobileOne runs in under one millisecond on an iPhone 12 at 75.9\% top-1 accuracy. \cite{vasu2022mobileone}
+
+At comparable latency MobileOne is 2.3\% more accurate than EfficientNet. \cite{vasu2022mobileone}
+
+MobileOne-S1 has 4.8M parameters and a latency of 0.89 ms. \cite{vasu2022mobileone}
+
+MobileNet-V2 incurs a latency of 0.98 ms on the same device. \cite{vasu2022mobileone}
+
+MobileOne is 3.9\% more accurate than MobileNet-V2 at that operating point. \cite{vasu2022mobileone}
+
+FastViT was compared against MobileOne-S0 at 0.8 ms on an iPhone 12 Pro. \cite{vasu2023fastvit}
+
+FastViT matches the desktop-GPU speed of NFNet-F1 at 84.9\% ImageNet top-1 accuracy. \cite{vasu2023fastvit}
+
+At that operating point the model uses 50.1\% fewer FLOPs. \cite{vasu2023fastvit}
+
+Moving from the third to the fifth architecture variant adds only 0.4\% top-1 accuracy. \cite{vasu2023fastvit}
+
+FastViT introduces a token-mixing block called RepMixer. \cite{vasu2023fastvit}
+
+SwiftFormer-L1 improves on EfficientFormer-L1 by 1.7\% absolute top-1 accuracy. \cite{shaker2023swiftformer}
+
+The small SwiftFormer variant reaches 78.5\% top-1 accuracy on ImageNet-1K. \cite{shaker2023swiftformer}
+
+The large SwiftFormer variant reaches 83.0\% accuracy. \cite{shaker2023swiftformer}
+
+Re-measured on an iPhone 14, the EfficientFormer-L1 baseline is 79.2\% at 1.1 ms. \cite{shaker2023swiftformer}
+
+SwiftFormer-XS runs 0.1 ms faster than MobileNet-v2. \cite{shaker2023swiftformer}
+
+InternImage-B reaches 84.9\% top-1 accuracy using only ImageNet-1K for training. \cite{wang2022internimage}
+
+The largest InternImage variant reaches 89.6\% top-1 accuracy. \cite{wang2022internimage}
+
+InternImage-T reaches 83.5\% top-1 accuracy. \cite{wang2022internimage}
+
+InternImage-T exceeds ConvNeXt-T by 1.4 points of top-1 accuracy. \cite{wang2022internimage}
+
+The largest InternImage model was trained on 427 million images. \cite{wang2022internimage}
