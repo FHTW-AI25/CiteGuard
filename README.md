@@ -284,6 +284,7 @@ Environment variables, listed with comments in [`.env.example`](.env.example):
 | `JWT_SECRET_KEY` | Signing session tokens, at least 32 bytes (optional in dev mode, where a random key is used and sessions end when the API restarts) |
 | `CORS_ORIGINS` | Browser origins allowed to call the API, comma-separated (default `http://localhost:5173`) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Google login in `prod` mode |
+| `FRONTEND_URL` | Where the browser is sent after Google login (default `http://localhost:5173`) |
 | `POSTGRES_PASSWORD`, `NEO4J_PASSWORD`, `RABBITMQ_USER`, `RABBITMQ_PASS` | Data services |
 | `POSTGRES_HOST_PORT` | The host port for PostgreSQL (optional; default 15432) |
 | `LATEX_MCP_TOKEN`, `CORPUS_MCP_TOKEN`, `ACADEMIC_MCP_TOKEN` | Service-to-service auth |
