@@ -126,6 +126,7 @@ In the `.tex` files every claim is on its own line, and line numbers are the joi
   "is_numeric": true,
   "gold_quote": "…",
   "gold_page": 7,
+  "gold_evidence_kind": "table",
   "gold_value_paper": "91.8",
   "gold_value_claim": "94.2",
   "graph_conflict_expected": false,
@@ -135,6 +136,14 @@ In the `.tex` files every claim is on its own line, and line numbers are the joi
 ```
 
 For citation-key swaps, `gold_cite_key` additionally records the paper that actually supports the claim.
+
+`gold_evidence_kind` is `"text"` or `"table"` and says where the gold quote came from. The fifteen-table-evidence rule above is counted from it; without the field the rule cannot be checked.
+
+A contradiction probe records the paper it conflicts with in `conflicting_cite_key` and the passage in `conflicting_quote`.
+
+`verifier` is absent until a second member has checked the claim. A claim is written first and verified later, so an unset `verifier` is a real state and not an omission; `benchmarks/validate_claims.py` reports how many are still waiting.
+
+The record is closed: `benchmarks/claims.py` rejects any field not listed here, so a new one is added to both at once.
 
 ### Freezing
 
