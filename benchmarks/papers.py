@@ -66,12 +66,20 @@ def digest(data: bytes) -> str:
 
 
 def fetch(paper: Paper, directory: Path) -> str:
-    """Download one PDF and return its SHA-256. The caller compares it."""
+    """Download one PDF, keeping it only if it hashes to the pinned value.
+
+    The file is written after the check, not before: a body that is not the
+    pinned PDF (arXiv serves an HTML holding page often enough) would otherwise
+    stay on disk, and every later run would find it, skip the download and
+    report the same mismatch forever.
+    """
     with urllib.request.urlopen(paper.url, timeout=120) as response:  # noqa: S310
         body: bytes = response.read()
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / paper.filename).write_bytes(body)
-    return digest(body)
+    actual = digest(body)
+    if actual == paper.sha256:
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / paper.filename).write_bytes(body)
+    return actual
 
 
 def main(argv: list[str] | None = None) -> int:

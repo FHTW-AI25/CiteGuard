@@ -27,6 +27,8 @@ CORRUPTED_FILE = "chapter_corrupted.tex"
 # C017 is a ground-truth claim, C017b its corrupted twin.
 CLAIM_ID = re.compile(r"^C\d{3}b?$")
 PAIR_ID = re.compile(r"^C\d{3}$")
+# The \cite in the sentence itself, which must name the same paper as cite_key.
+CITE_COMMAND = re.compile(r"\\cite\{([^}]*)\}")
 
 
 class Label(StrEnum):
@@ -182,11 +184,38 @@ def check_set(claims: Iterable[BenchmarkClaim], known_cite_keys: set[str]) -> li
                 problems.append(f"{field} {value} is used {count} times")
 
     for claim in claims:
-        for name, key in (("cite_key", claim.cite_key), ("gold_cite_key", claim.gold_cite_key)):
+        for name, key in (
+            ("cite_key", claim.cite_key),
+            ("gold_cite_key", claim.gold_cite_key),
+            ("conflicting_cite_key", claim.conflicting_cite_key),
+        ):
             if key and key not in known_cite_keys:
                 problems.append(f"{claim.claim_id}: {name} {key!r} is not in papers.csv")
         if claim.conflicting_cite_key and claim.conflicting_cite_key == claim.cite_key:
             problems.append(f"{claim.claim_id}: the conflicting paper is the cited paper")
+
+        # The label and the sentence must name the same paper: the extractor reads
+        # the cite key out of the text, and a disagreement scores the wrong paper.
+        in_text = CITE_COMMAND.findall(claim.claim_text)
+        if len(in_text) != 1:
+            problems.append(
+                f"{claim.claim_id}: claim_text has {len(in_text)} \\cite commands, not 1"
+            )
+        elif in_text[0].strip() != claim.cite_key:
+            problems.append(
+                f"{claim.claim_id}: cite_key is {claim.cite_key!r} "
+                f"but the sentence cites {in_text[0].strip()!r}"
+            )
+
+        if claim.failure_mode is FailureMode.CITATION_KEY_SWAP and (
+            claim.gold_cite_key == claim.cite_key
+        ):
+            problems.append(f"{claim.claim_id}: the swapped key is the one that supports the claim")
+        if claim.failure_mode is FailureMode.NUMERIC_DRIFT:
+            if claim.gold_value_paper == claim.gold_value_claim:
+                problems.append(f"{claim.claim_id}: the drifted number equals the paper's")
+            if not claim.is_numeric:
+                problems.append(f"{claim.claim_id}: a numeric drift needs is_numeric")
 
     by_pair: dict[str, list[BenchmarkClaim]] = {}
     for claim in claims:

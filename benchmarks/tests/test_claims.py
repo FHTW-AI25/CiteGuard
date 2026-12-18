@@ -1,6 +1,7 @@
 """The rules in benchmarks/claims.py, and the committed data against them."""
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -216,3 +217,20 @@ def test_every_cited_paper_is_in_the_corpus_and_carries_enough_claims() -> None:
     assert set(per_paper) <= cite_keys()
     for key, count in sorted(per_paper.items()):
         assert 4 <= count <= 6, f"{key} has {count} claims; EVALUATION.md asks for 4 to 6"
+
+
+def test_the_bibliography_matches_the_corpus() -> None:
+    """references.bib is generated from papers.csv, so the two cannot disagree."""
+    bib = (DATA / "references.bib").read_text(encoding="utf-8")
+    entries = dict(re.findall(r"@misc\{([^,]+),.*?eprint\s*=\s*\{([^}]+)\}", bib, re.S))
+    papers = {p.cite_key: p.arxiv_id for p in load_papers()}
+    assert entries == papers
+
+
+def test_every_claim_cites_before_the_full_stop() -> None:
+    """The development chapter writes `… text \\cite{key}.`; the benchmark must match,
+    or extraction is developed against one style and measured on another."""
+    for record in load_claims(CLAIMS_FILE):
+        assert record.claim_text.endswith("}."), (
+            f"{record.claim_id} does not end with the citation before the full stop"
+        )
