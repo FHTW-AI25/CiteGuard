@@ -98,19 +98,22 @@ def test_parse_segments() -> None:
 
     segments = parse_segments(source)
 
-    assert len(segments) == 2
+    assert len(segments) == 3
 
     assert segments[0].line_start == 3
-    assert segments[0].line_end == 4
+    assert segments[0].line_end == 3
+    assert segments[0].text == "Energy consumption is increasing."
     assert segments[0].cite_keys == []
-    assert segments[0].text == (
-        "Energy consumption is increasing. Buildings consume significant energy."
-    )
 
-    assert segments[1].line_start == 6
-    assert segments[1].line_end == 7
-    assert segments[1].cite_keys == ["smith2024"]
-    assert segments[1].text == "Recent studies suggest improvements."
+    assert segments[1].line_start == 4
+    assert segments[1].line_end == 4
+    assert segments[1].text == "Buildings consume significant energy."
+    assert segments[1].cite_keys == []
+
+    assert segments[2].line_start == 6
+    assert segments[2].line_end == 7
+    assert segments[2].cite_keys == ["smith2024"]
+    assert segments[2].text == "Recent studies suggest improvements."
 
 
 def test_parse_segments_preserves_line_numbers() -> None:
@@ -204,3 +207,103 @@ def test_parse_latex_section(
     assert segments[0].cite_keys == ["smith2024"]
     assert segments[0].line_start == 4
     assert segments[0].line_end == 4
+
+
+def test_adjacent_claims_keep_separate_citations() -> None:
+    source = (
+        "First claim \\cite{paper1}.\nSecond claim \\citep{paper2}.\nThird claim \\citet{paper3}.\n"
+    )
+
+    segments = parse_segments(source)
+
+    assert len(segments) == 3
+
+    for index, segment in enumerate(segments, start=1):
+        assert segment.line_start == index
+        assert segment.line_end == index
+        assert segment.cite_keys == [f"paper{index}"]
+
+
+def test_optional_heading_argument() -> None:
+    source = (
+        "\\section[Short]{Long Title}\n"
+        "First claim \\cite{paper1}.\n"
+        "\\section{Next Section}\n"
+        "Second claim.\n"
+    )
+
+    segments = parse_segments(source)
+    assert len(segments) == 2
+
+    selected = parse_segments(select_section(source, "Long Title"))
+
+    assert len(selected) == 1
+    assert selected[0].text == "First claim."
+    assert selected[0].line_start == 2
+    assert selected[0].cite_keys == ["paper1"]
+
+
+def test_ignore_labels() -> None:
+    source = "\\section{Results}\n\\label{sec:results}\nA scientific claim \\cite{paper1}.\n"
+
+    segments = parse_segments(source)
+
+    assert len(segments) == 1
+    assert segments[0].text == "A scientific claim."
+    assert segments[0].line_start == 3
+
+
+def test_dev_thesis_golden() -> None:
+    root = Path(__file__).resolve().parents[3]
+    chapter = root / "samples" / "dev-thesis" / "chapter.tex"
+
+    segments = parse_segments(chapter.read_text(encoding="utf-8"))
+
+    expected = {
+        11: ["lewis2020rag"],
+        12: [],
+        13: [],
+        18: [],
+        19: [],
+        24: [],
+        25: ["karpukhin2020dpr"],
+        26: ["karpukhin2020dpr"],
+        27: ["karpukhin2020dpr"],
+        29: ["guu2020realm"],
+        30: ["guu2020realm"],
+        31: ["karpukhin2020dpr"],
+        36: ["izacard2021fid"],
+        37: ["izacard2021fid"],
+        38: ["izacard2021fid"],
+        40: ["borgeaud2022retro"],
+        41: ["borgeaud2022retro"],
+        42: ["borgeaud2022retro"],
+        47: ["izacard2022atlas"],
+        48: ["izacard2022atlas"],
+        49: ["izacard2022atlas"],
+        51: [],
+        52: ["ram2023incontext"],
+        53: ["shi2023replug"],
+        54: ["shi2023replug"],
+        55: ["shi2023replug"],
+        56: [],
+        61: ["trivedi2023ircot"],
+        62: ["trivedi2023ircot"],
+        63: ["trivedi2023ircot"],
+        65: ["jiang2023flare"],
+        66: ["jiang2023flare"],
+        68: ["asai2023selfrag"],
+        69: ["asai2023selfrag"],
+        70: ["jeong2024adaptiverag"],
+        71: ["asai2023selfrag", "jeong2024adaptiverag"],
+        76: ["karpukhin2020dpr", "izacard2021fid"],
+        77: [],
+        78: ["ram2023incontext", "shi2023replug"],
+        79: [],
+    }
+
+    assert len(segments) == len(expected)
+
+    assert [(segment.line_start, segment.line_end, segment.cite_keys) for segment in segments] == [
+        (line, line, keys) for line, keys in expected.items()
+    ]
