@@ -1,14 +1,13 @@
 % Benchmark ground-truth claims, clean (EVALUATION.md "Ground-truth claims").
-% One claim per line: the line number is the key claims.jsonl joins on, so a
-% line may never be inserted, removed or reflowed once a label points at it.
-% Generated together with claims.jsonl; see benchmarks/LABELLING.md.
+% Generated from claims.jsonl by `python -m benchmarks.build_claims`; do not edit.
+% One claim per line: the line number is the key claims.jsonl joins on.
 
 \chapter{Efficient Image Classification Architectures}
 \label{ch:bench}
 
 ConvNeXt-XL reaches 87.8\% top-1 accuracy on ImageNet \cite{liu2022convnext}.
 
-ConvNeXt trains its ResNet baselines for longer than the original 90 epochs \cite{liu2022convnext}.
+ConvNeXt lengthens ResNet training from the original 90 epochs to 300 \cite{liu2022convnext}.
 
 The ConvNeXt training recipe is adapted from the one used for DeiT \cite{liu2022convnext}.
 
@@ -46,15 +45,15 @@ FastViT-MA36 is 49.3\% smaller than LITv2-B at equal top-1 accuracy \cite{vasu20
 
 FastViT-S12 is 26.3\% faster than MobileOne-S4 on an iPhone 12 Pro \cite{vasu2023fastvit}.
 
-The large SwiftFormer variant reaches 83.0\% top-1 accuracy \cite{shaker2023swiftformer}.
+The largest SwiftFormer variant reaches 83.0\% top-1 accuracy at 1.9 ms \cite{shaker2023swiftformer}.
 
 Measured on an iPhone 14, the EfficientFormer-L1 baseline is 79.2\% at 1.1 ms \cite{shaker2023swiftformer}.
 
-SwiftFormer-XS is 0.1 ms faster than MobileNet-v2 on an iPhone 14 \cite{shaker2023swiftformer}.
+SwiftFormer-XS is 0.1 ms faster than MobileNet-v2 at width 1.0 on an iPhone 14 \cite{shaker2023swiftformer}.
 
-SwiftFormer-L3 improves on ResNet-50 by 4.5\% of top-1 accuracy \cite{shaker2023swiftformer}.
+SwiftFormer-L3 is 1.2\% more accurate than DeiT-S at the speed of ResNet-50 \cite{shaker2023swiftformer}.
 
-SwiftFormer uses a linear warm-up over five epochs \cite{shaker2023swiftformer}.
+The small SwiftFormer variant reaches 78.5\% top-1 accuracy at 0.8 ms on an iPhone 14 \cite{shaker2023swiftformer}.
 
 InternImage-T reaches 83.5\% top-1 accuracy on ImageNet \cite{wang2022internimage}.
 

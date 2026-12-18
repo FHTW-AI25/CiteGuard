@@ -8,8 +8,14 @@ Everyone writes about 23 of the 90 ground-truth claims (W1-15, W2-14). Track D a
 
 ```bash
 uv run python -m benchmarks.papers          # download the 19 PDFs, verify their hashes
-uv run python -m benchmarks.validate_claims # check claims.jsonl
+uv run python -m benchmarks.validate_claims # check the records against each other
+uv run python -m benchmarks.check_quotes    # check every quote against its paper
+uv run python -m benchmarks.build_claims    # rewrite the chapters, renumber the labels
 ```
+
+Add a claim by appending a record to `claims.jsonl` and running `build_claims`, which writes the sentence into the chapter and sets the record's `line`. Never edit a `.tex` by hand: the two would drift and every label after the edit would point at the wrong sentence.
+
+`check_quotes` uses `normalize_quote` from `backend/app/workflow/quote.py`, the same function `quote_verifier` uses, so a quote it accepts is one the running system can also find.
 
 The PDFs land in `benchmarks/data/pdfs/` and are **not committed**. `papers.csv` pins each one to an arXiv version and the SHA-256 of that version, so a download that does not match is refused rather than quietly changing the corpus under existing labels.
 
@@ -38,6 +44,7 @@ The quote is checked verbatim against the chunks the system retrieves, and those
 - **Include the subject and the value.** `MobileOne-S4 attains 79.4% with a latency of only 1.86ms` can be confirmed on its own; `79.4%` cannot. Recall@5 also counts a chunk as a hit when it overlaps the quote, so a quote without its subject inflates the score.
 - **Keep it short otherwise.** One clause is better than one sentence. A long quote is more likely to differ by a line break or a ligature.
 - **Avoid characters that parsers mangle**: `×`, `−`, `–`, ligatures, and anything in a superscript. `2.3% better top-1 accuracy than` is safe; `3.5× faster` is not.
+- **Mind the typography.** A curly apostrophe (`DeiT’s`) is not the straight one you type, and NFKC does not fold them. A quote spanning a hyphenated line break is worse: two parsers break lines differently, so it may match for you and not for the system. `check_quotes` catches both.
 - **Beware two-column tables.** `pdftotext -layout` interleaves columns, so a row can read as a sequence of numbers that never appear together in the paper. Before using a table number, find the same figure stated in prose, or check the row against the rendered PDF.
 - Set `gold_evidence_kind` to `table` when the number comes from a table, `text` otherwise. The 15-table minimum is counted from this field.
 

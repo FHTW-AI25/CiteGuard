@@ -234,3 +234,23 @@ def test_every_claim_cites_before_the_full_stop() -> None:
         assert record.claim_text.endswith("}."), (
             f"{record.claim_id} does not end with the citation before the full stop"
         )
+
+
+def test_the_chapters_match_claims_jsonl() -> None:
+    """`build_claims --check` must be clean, or a .tex was edited by hand."""
+    from benchmarks.build_claims import main as build
+
+    assert build(["--check", "--file", str(CLAIMS_FILE)]) == 0
+
+
+def test_the_bibliography_is_what_the_generator_produces() -> None:
+    from benchmarks.papers import load_papers as papers_of
+    from benchmarks.papers import render_bibliography
+
+    expected = render_bibliography(papers_of())
+    assert (DATA / "references.bib").read_text(encoding="utf-8") == expected
+
+
+def test_every_paper_records_its_authors() -> None:
+    for paper in load_papers():
+        assert paper.authors.strip(), f"{paper.cite_key} has no authors"
