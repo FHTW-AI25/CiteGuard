@@ -23,17 +23,29 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export interface Project {
   id: string;
-  name: string;
+  title: string;
+  created_at: string;
 }
+
+export interface User {
+  id: string;
+  email: string;
+  display_name: string | null;
+  auth_provider: string;
+}
+
+// The API trims the title and rejects an empty one; mirrored here so the form
+// can say so before a round trip.
+export const MAX_PROJECT_TITLE_LENGTH = 200;
 
 export const api = {
   login: (email: string, password: string) =>
-    request<unknown>("/auth/dev/login", {
+    request<User>("/auth/dev/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
     }),
-  // GET /projects is not in the TDD API table yet; this shape is an assumption.
+  currentUser: () => request<User>("/auth/me"),
   listProjects: () => request<Project[]>("/projects"),
-  createProject: (name: string) =>
-    request<Project>("/projects", { method: "POST", body: JSON.stringify({ name }) }),
+  createProject: (title: string) =>
+    request<Project>("/projects", { method: "POST", body: JSON.stringify({ title }) }),
 };

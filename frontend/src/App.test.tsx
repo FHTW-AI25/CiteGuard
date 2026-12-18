@@ -73,3 +73,47 @@ test("signing in drops another user's cached projects", async () => {
   expect(await screen.findByText("Loading…")).toBeDefined();
   expect(screen.queryByText("Alice draft")).toBeNull();
 });
+
+
+test("the project list renders what the API actually returns", async () => {
+  // The shape is the backend's ProjectOut (W1-10): id, title, created_at. The
+  // page read `name` until this test was written, so the list rendered blank
+  // against the real API while every mocked test passed.
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const sent: unknown[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        sent.push(JSON.parse(String(init.body)));
+        return new Response("{}", { status: 201 });
+      }
+      return new Response(
+        JSON.stringify([
+          { id: "01a2", title: "Thesis draft", created_at: "2026-12-18T10:00:00Z" },
+        ]),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }),
+  );
+
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/projects"]}>
+        <Routes>
+          <Route path="/projects" element={<ProjectsPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText("Thesis draft")).toBeDefined();
+
+  fireEvent.change(screen.getByLabelText("Project title"), {
+    target: { value: "  A new project  " },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+  // The API field is `title`, and it rejects an untrimmed empty string.
+  await vi.waitFor(() => expect(sent).toEqual([{ title: "A new project" }]));
+});
