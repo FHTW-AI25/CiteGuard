@@ -10,7 +10,7 @@ from typing import Annotated, Literal, Self
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-# TDD §8: AUTH_MODE=prod needs a 256-bit signing key.
+# TDD §8: a 256-bit signing key. AUTH_MODE=prod requires one; dev makes a random one if unset.
 MIN_JWT_SECRET_BYTES = 32
 
 
@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     google_client_secret: SecretStr | None = None
     google_redirect_uri: str | None = None
 
+    # Where the browser lands after Google login (TDD §8). The callback is a
+    # top-level navigation, so the API redirects instead of answering JSON.
+    frontend_url: str = "http://localhost:5173"
+
     # Browser origins allowed to call the API with cookies, comma-separated.
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
 
@@ -43,6 +47,13 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
+
+    @field_validator("frontend_url")
+    @classmethod
+    def _check_frontend_url(cls, url: str) -> str:
+        if not url.startswith(("http://", "https://")):
+            raise ValueError("FRONTEND_URL must start with http:// or https://")
+        return url.rstrip("/")
 
     @field_validator("cors_origins")
     @classmethod
@@ -71,10 +82,12 @@ class Settings(BaseSettings):
             missing = [name for name, value in required.items() if value is None]
             if missing:
                 raise ValueError("AUTH_MODE=prod needs " + ", ".join(missing))
-            assert self.jwt_secret_key is not None
-            if len(self.jwt_secret_key.get_secret_value().encode()) < MIN_JWT_SECRET_BYTES:
-                raise ValueError(
-                    f"JWT_SECRET_KEY must be at least {MIN_JWT_SECRET_BYTES} bytes "
-                    "(256 bits) when AUTH_MODE=prod"
-                )
+        # Also checked in dev: a short key is as weak there, and PyJWT warns about it.
+        if (
+            self.jwt_secret_key is not None
+            and len(self.jwt_secret_key.get_secret_value().encode()) < MIN_JWT_SECRET_BYTES
+        ):
+            raise ValueError(
+                f"JWT_SECRET_KEY must be at least {MIN_JWT_SECRET_BYTES} bytes (256 bits)"
+            )
         return self

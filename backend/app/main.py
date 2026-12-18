@@ -9,8 +9,10 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import health
+from app.api import auth, google_auth, health
 from app.api.errors import Problem, install_error_handlers
+from app.auth.session import signing_key
+from app.db.session import database_lifespan
 from app.settings import Settings
 
 API_PREFIX = "/api/v1"
@@ -18,8 +20,9 @@ API_PREFIX = "/api/v1"
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
-    app = FastAPI(title="CiteGuard API", version=__version__)
+    app = FastAPI(title="CiteGuard API", version=__version__, lifespan=database_lifespan)
     app.state.settings = settings
+    app.state.jwt_key = signing_key(settings)
 
     install_error_handlers(app)
     app.add_middleware(
@@ -38,6 +41,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         },
     )
     api.include_router(health.router)
+    api.include_router(auth.router)
+    # The routes of the other mode are never registered (TDD §8).
+    if settings.auth_mode == "dev":
+        api.include_router(auth.dev_router)
+    else:
+        app.state.google = google_auth.google_client(settings)
+        api.include_router(google_auth.router)
     app.include_router(api)
     return app
 
