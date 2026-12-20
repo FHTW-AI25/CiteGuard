@@ -45,7 +45,7 @@ test("the theme toggle switches the dark class on the page", async () => {
 
 test("signing in drops another user's cached projects", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  client.setQueryData(["projects"], [{ id: "p1", name: "Alice draft" }]);
+  client.setQueryData(["projects"], [{ id: "p1", title: "Alice draft", created_at: "2026-01-05T12:00:00Z" }]);
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
