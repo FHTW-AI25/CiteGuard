@@ -8,6 +8,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- Chapter-level ADK claim extractor on the fast LiteLLM tier, limited to LaTeX parsing and BibTeX lookup tools, with structured claim output and source-span validation.
+
 - Pin the LangFuse Python SDK and provide a standalone smoke command for sending a synthetic span from the backend image or verifying that tracing is skipped when keys are absent. Authentication and connection failures show a clear message; the backend image includes migrations and supports the ingest dependency extra.
 - Development sample thesis chapter and bibliography in `samples/dev-thesis/` (decision P-06): a chapter on retrieval-augmented generation citing 12 open-access arXiv papers, with the arXiv version, licence and PDF SHA-256 of each recorded in its README. The PDFs are not committed. The area is disjoint from the benchmark corpus, which `docs/EVALUATION.md` requires to share no paper with the development set.
 - Deterministic per-claim workflow helpers for cache routing and writing, evidence sanitization, quote grounding with bounded retries, and verdict progress events; shared quote normalization for the evaluator.
